@@ -16,9 +16,11 @@ export type VetoLevel = 'heal' | 'dedup' | 'collapse';
 
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`;
 const LABEL_WORDS = 'book|buch|band|bd|teil|folge|tome|tomo|tom|volume|volumen|vol|part|parte|titel|libro|livre|episode|episodio|deel|boek';
+const RANGE_LABEL_WORDS = 'books?|bücher|buch|bände|band|bd|teile?|folgen?|tomes?|tomos?|tom|volumes?|volumen|vols?|parts?|partes?|titel|libros?|livres?|episodes?|episodios?|delen|deel|boeken|boek';
 const BARE_RE = new RegExp(`^${NUM}$`);
 const KEYWORD_FIRST_RE = new RegExp(`^(?:${LABEL_WORDS})\\.?\\s*${NUM}$`, 'i');
 const NUMBER_FIRST_RE = new RegExp(`^${NUM}(?:\\.|\\.?\\s+(?:${LABEL_WORDS}))$`, 'i');
+const RANGE_LABEL_RE = new RegExp(`^(?:(?:${RANGE_LABEL_WORDS})\\.?\\s*)?(\\d+)\\s*[-–—]\\s*(\\d+)$`, 'i');
 
 /** Keyword + N at the end of a subtitle or title; the text before it is the series-name prefix */
 const VOLUME_KEYWORD_RE = /^(.*?)[\s,.:;\-–—]*\b(?:band|book|buch|teil|folge|tome|tomo|volume|vol\.?|part|titel)\s*(\d+(?:[.,]\d+)?)[\s.)]*$/i;
@@ -36,6 +38,19 @@ export function normalizePosition(raw?: string | null): string | undefined {
   if (!text) return undefined;
   const match = text.match(BARE_RE) ?? text.match(KEYWORD_FIRST_RE) ?? text.match(NUMBER_FIRST_RE);
   return match ? toNumberString(match[1]) : undefined;
+}
+
+/** Single normalized position ("1", "1.5") or normalized integer range ("1-3") from a series label/sequence.
+ *  Volume veto still reads through `normalizePosition()`, so ranges stay unknown for #599 while box sets survive. */
+export function parseSeriesPositionLabel(raw?: string | null): string | undefined {
+  const single = normalizePosition(raw);
+  if (single !== undefined) return single;
+  const text = (raw ?? '').replace(/\s+/g, ' ').trim();
+  const range = text.match(RANGE_LABEL_RE);
+  if (!range) return undefined;
+  const lo = Number(range[1]);
+  const hi = Number(range[2]);
+  return lo < hi ? `${lo}-${hi}` : undefined;
 }
 
 function normalizeName(text?: string): string {

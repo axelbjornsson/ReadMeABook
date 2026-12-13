@@ -140,4 +140,41 @@ describe('fillSeriesPositions', () => {
     await fill(positionless().map((r) => ({ ...r, seriesAsin: 'B0SERIES02' })), 'B0SERIES02');
     expect(fakeAudible.fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('fills unlabelled alternate editions and box-set ranges on a numbered series page', async () => {
+    fakeAudible.fetch.mockResolvedValue(catalogAnswer({
+      B0ALTBOOK1: '1',
+      B0BOXSET01: '1-3',
+      B0COMPANIO: '',
+    }));
+    const fill = await load();
+    const rows = [
+      row('B0MAINBK01', { title: 'The Eye of the World', narrator: 'Michael Kramer', seriesPart: '1' }),
+      row('B0ALTBOOK1', { title: 'The Eye of the World', narrator: 'Rosamund Pike' }),
+      row('B0BOXSET01', { title: 'Box Set', narrator: 'Michael Kramer' }),
+      row('B0COMPANIO', { title: 'Origins', narrator: 'Various' }),
+    ];
+
+    const out = await fill(rows, SERIES);
+
+    expect(fakeAudible.fetch).toHaveBeenCalledTimes(1);
+    expect(fakeAudible.fetch.mock.calls[0][1].params.asins).toBe('B0ALTBOOK1,B0BOXSET01,B0COMPANIO');
+    expect(out.map((b) => b.seriesPart)).toEqual(['1', '1', '1-3', undefined]);
+  });
+
+  it('fills unlabelled rows sharing a normalized title across different narrators', async () => {
+    fakeAudible.fetch.mockResolvedValue(catalogAnswer({ B0MAINBK01: '1', B0ALTBOOK1: '1' }));
+    const fill = await load();
+    const rows = [
+      row('B0MAINBK01', { title: 'Dune', narrator: 'Scott Brick' }),
+      row('B0ALTBOOK1', { title: 'Dune (Full Cast)', narrator: 'Full Cast' }),
+      row('B0OTHERBK2', { title: 'Dune Messiah', narrator: 'Scott Brick' }),
+    ];
+
+    const out = await fill(rows, SERIES);
+
+    expect(fakeAudible.fetch).toHaveBeenCalledTimes(1);
+    expect(fakeAudible.fetch.mock.calls[0][1].params.asins).toBe('B0MAINBK01,B0ALTBOOK1');
+    expect(out.map((b) => b.seriesPart)).toEqual(['1', '1', undefined]);
+  });
 });

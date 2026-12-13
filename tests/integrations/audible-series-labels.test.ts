@@ -58,6 +58,15 @@ describe('series page position labels', () => {
     expect(books.map((b) => b.seriesPart)).toEqual(['1', '1.5', '3', undefined]);
   });
 
+  it('preserves box-set range labels as normalized lo-hi ranges', () => {
+    const books = parse(modernPage(
+      modernRow('B0BOXSET01', 'Trilogy Box Set', 'Books 1-3') +
+      modernRow('B0BOXSET02', 'Double Pack', 'Book 1–2') +
+      modernRow('B0BADRANGE', 'Reversed', 'Books 3-1'),
+    ));
+    expect(books.map((b) => b.seriesPart)).toEqual(['1-3', '1-2', undefined]);
+  });
+
   it('reads a legacy h2 label when the title came from the h3', () => {
     const books = parse(legacyPage(
       legacyItem('B0H36S85HC', '<h2 class="bc-text">Book 2</h2><h3 class="bc-heading"><a href="/pd/x/B0H36S85HC">Title Two</a></h3>') +

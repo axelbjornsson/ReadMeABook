@@ -122,6 +122,25 @@ describe('oneEditionPerBook', () => {
     expect(picked(books, { preferredNarrator: ADA })).toEqual(['SOLO']);
   });
 
+  it('keeps (1 of 3)/(2 of 3)/(3 of 3) dramatized parts together even when cast lists vary slightly', () => {
+    const books = [
+      book('SOLO', '5', ADA, { title: 'Dark Age', durationMinutes: 2038 }),
+      book('P1', '5', 'Full Cast, Stewart Crank, Jenna Sharpe, Rayner Gabriel', { title: 'Dark Age (1 of 3) [Dramatized Adaptation]', durationMinutes: 684 }),
+      book('P2', '5', 'Full Cast, Jenna Sharpe, Stewart Crank, Robb Moreira', { title: 'Dark Age (2 of 3) [Dramatized Adaptation]', durationMinutes: 665 }),
+      book('P3', '5', 'Full Cast, Stewart Crank, Jenna Sharpe, Danny Montooth', { title: 'Dark Age (3 of 3) [Dramatized Adaptation]', durationMinutes: 661 }),
+    ];
+    expect(picked(books, { preferredNarrator: 'Full Cast' })).toEqual(['P1', 'P2', 'P3']);
+    expect(picked(books, { preferredNarrator: ADA })).toEqual(['SOLO']);
+  });
+
+  it('does not treat "Book 1 of 3" in a title as a split-part production', () => {
+    const books = [
+      book('E1', '1', 'Full Cast, Ada Vale', { title: 'Saga: Book 1 of 3', durationMinutes: 600 }),
+      book('E2', '1', 'Full Cast, Ada Vale', { title: 'Saga: Book 2 of 3', durationMinutes: 550 }),
+    ];
+    expect(picked(books)).toEqual(['E1']);
+  });
+
   it('skips a covered box set and leaves unpositioned books as they are', () => {
     const result = oneEditionPerBook([book('BOX', '1-3', ADA), ...SERIES, book('NOPOS', undefined, ROOK)]);
     expect(result.picks.flatMap((p) => p.books.map((b) => b.asin))).toEqual(['B1ADA', 'B2ADA', 'B3ADA', 'NOPOS']);

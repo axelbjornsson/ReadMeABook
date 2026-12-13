@@ -9,8 +9,8 @@
  */
 
 import { getAudibleService, type AudibleAudiobook } from './audible.service';
-import { deduplicateAndCollectGroups } from '../utils/deduplicate-audiobooks';
-import { normalizePosition } from '../utils/series-volume';
+import { deduplicateAndCollectGroups, normalizeTitle } from '../utils/deduplicate-audiobooks';
+import { normalizePosition, parseSeriesPositionLabel } from '../utils/series-volume';
 import { RMABLogger } from '../utils/logger';
 import {
   catalogBudget, isAbort, isTransient, SERIES_CACHE_MAX_ENTRIES, SERIES_CACHE_TTL_MS, SERIES_FILL_COOLDOWN_MS,
@@ -51,12 +51,33 @@ function reason(error: FetchError): string {
   return typeof error.message === 'string' && error.message ? error.message : String(error);
 }
 
-/** Positionless rows the local pass would merge, or that a work links to another row in view */
+/** Unlabelled rows that need a catalog position:
+ *  - every unlabelled row when the page already carries any position (Audible puts series-header only on the
+ *    first row of each position, leaving alternate editions and box sets unlabelled)
+ *  - otherwise: rows local dedup would merge, rows linked by a work, or rows sharing a normalized title
+ *    across narrators (all-unlabelled multi-edition pages); completely unnumbered distinct-title pages make 0 calls */
 function mergeCandidates(rows: AudibleAudiobook[], linked: ReadonlySet<string>): string[] {
-  const positionless = new Set(rows.filter((r) => normalizePosition(r.seriesPart) === undefined).map((r) => r.asin));
-  if (positionless.size === 0) return [];
+  const unlabelled = rows.filter((r) => !r.seriesPart);
+  if (unlabelled.length === 0) return [];
+
+  if (rows.some((r) => normalizePosition(r.seriesPart) !== undefined)) {
+    return [...new Set(unlabelled.map((r) => r.asin))];
+  }
+
+  const unlabelledSet = new Set(unlabelled.map((r) => r.asin));
   const { groups } = deduplicateAndCollectGroups(rows);
-  return [...new Set([...groups.flatMap((g) => g.allAsins), ...linked])].filter((asin) => positionless.has(asin));
+
+  const titleCounts = new Map<string, number>();
+  for (const row of rows) {
+    const t = normalizeTitle(row.title);
+    if (t) titleCounts.set(t, (titleCounts.get(t) ?? 0) + 1);
+  }
+  const sharedTitleAsins = rows
+    .filter((r) => (titleCounts.get(normalizeTitle(r.title)) ?? 0) > 1)
+    .map((r) => r.asin);
+
+  return [...new Set([...groups.flatMap((g) => g.allAsins), ...linked, ...sharedTitleAsins])]
+    .filter((asin) => unlabelledSet.has(asin));
 }
 
 /** One batch call for up to CHUNK_SIZE ASINs; throws on failure */
@@ -70,7 +91,7 @@ async function fetchPositions(asins: string[], seriesAsin: string, region: strin
     const byAsin = new Map((Array.isArray(products) ? products : []).map((p) => [p?.asin, p]));
     for (const asin of asins) {
       const entry = byAsin.get(asin)?.series?.find((s) => s?.asin === seriesAsin);
-      remember(keyOf(region, seriesAsin, asin), normalizePosition(entry?.sequence) ?? null);
+      remember(keyOf(region, seriesAsin, asin), parseSeriesPositionLabel(entry?.sequence) ?? null);
     }
   } finally {
     budget.done();

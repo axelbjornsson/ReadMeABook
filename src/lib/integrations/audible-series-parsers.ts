@@ -24,7 +24,7 @@ import {
 } from '../constants/language-config';
 import { parseRuntime } from '../utils/parse-runtime';
 import { extractAllNarrators } from '../utils/extract-narrator';
-import { normalizePosition } from '../utils/series-volume';
+import { parseSeriesPositionLabel } from '../utils/series-volume';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -174,7 +174,7 @@ function parseModernSeriesBooks(
       durationMinutes: meta?.duration ? parseRuntime(meta.duration, langConfig) : undefined,
       releaseDate: meta?.releaseDate || undefined,
       language: meta?.language || undefined,
-      seriesPart: normalizePosition($el.attr('series-header')),
+      seriesPart: parseSeriesPositionLabel($el.attr('series-header')),
     });
   });
 
@@ -248,7 +248,7 @@ function parseLegacySeriesBooks(
       coverArtUrl,
       rating,
       durationMinutes,
-      seriesPart: headTitle ? normalizePosition($el.find('h2').first().text()) : undefined,
+      seriesPart: headTitle ? parseSeriesPositionLabel($el.find('h2').first().text()) : undefined,
     });
   });
 

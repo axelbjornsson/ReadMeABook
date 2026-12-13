@@ -56,7 +56,7 @@ export interface OneEditionResult<T> {
 
 const NARRATOR_SPLIT_RE = /\s*(?:,|;|&|\band\b)\s*/i;
 const RANGE_RE = /^\D*?(\d+)\s*[-–—]\s*(\d+)\D*$/;
-const PART_RE = /\bpart\s*(\d+)/i;
+const PART_RE = /(?:\bpart\s*(\d+)|[([,:\-–—]\s*(\d+)\s+of\s+\d+\s*[)\]])/i;
 const MAX_RANGE = 100;
 
 /** Lowercased, sorted, unique narrator names ("Kate Reading, Michael Kramer" -> 2 names) */
@@ -133,7 +133,8 @@ function compareRanks(a: number[], b: number[]): number {
 }
 
 function partNumber(title: string): string | undefined {
-  return title.match(PART_RE)?.[1];
+  const match = title.match(PART_RE);
+  return match?.[1] ?? match?.[2];
 }
 
 /** One edition per series position (see the header for the ranking) */
@@ -173,7 +174,7 @@ export function oneEditionPerBook<T extends EditionBook>(books: T[], options: Ed
       }
     }
 
-    // Other parts of the picked production (same narrators, a different part number)
+    // Other parts of the picked production (same narrators, or shared cast for multi-narrator productions)
     const picked = [best];
     const bestNames = narratorNames(best.narrator);
     const bestPart = partNumber(best.title);
@@ -182,7 +183,9 @@ export function oneEditionPerBook<T extends EditionBook>(books: T[], options: Ed
       for (const book of slot.editions) {
         const part = partNumber(book.title);
         if (book === best || !part || parts.has(part)) continue;
-        if (narratorMatch(narratorNames(book.narrator), bestNames) === 2) {
+        const bookNames = narratorNames(book.narrator);
+        const match = narratorMatch(bookNames, bestNames);
+        if (match === 2 || (match === 1 && (bestNames.length > 1 || bookNames.length > 1))) {
           picked.push(book);
           parts.add(part);
         }
