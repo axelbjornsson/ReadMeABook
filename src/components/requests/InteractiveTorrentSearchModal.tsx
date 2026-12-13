@@ -259,12 +259,20 @@ export function InteractiveTorrentSearchModal({
       }
     };
     document.addEventListener('keydown', handleEsc);
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', handleEsc);
-      document.body.style.overflow = '';
     };
   }, [isOpen, handleClose, confirmTorrent]);
+
+  // Lock page scroll while open; on close give back the previous lock (it opens over the details modal)
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [isOpen]);
 
   const performSearch = async () => {
     setResults([]);
@@ -370,6 +378,9 @@ export function InteractiveTorrentSearchModal({
       onClick={handleClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={modalTitle}
         className="relative w-full sm:max-w-2xl lg:max-w-3xl bg-white dark:bg-gray-900 sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300"
         style={{
           maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - 1rem)',

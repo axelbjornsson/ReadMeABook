@@ -59,7 +59,7 @@ src/components/
 - **Button** - Variants (primary/secondary/outline/ghost/danger), sizes (sm/md/lg), loading state
 - **Input** - Label, error display, validation, icons
 - **Select** - Custom styling, search/filter
-- **Modal** ✅ - Dialog overlay with dimmed backdrop (`bg-black/50`: Tailwind v4 has no `*-opacity-<n>` utilities, use the slash form; `tests/components/tailwind-opacity-utilities.test.ts` guards `src`), sizes (sm/md/lg/xl/full), ESC to close, body scroll lock (opened over a dialog that already locks the page, it leaves that lock on close)
+- **Modal** ✅ - Dialog overlay with dimmed backdrop (`bg-black/50`: Tailwind v4 has no `*-opacity-<n>` utilities, use the slash form; `tests/components/tailwind-opacity-utilities.test.ts` guards `src`), sizes (sm/md/lg/xl/full), ESC to close, body scroll lock (opened over a dialog that already locks the page, it leaves that lock on close). `role=dialog` + `aria-modal`, labelled by its title (`useId`); close button `aria-label="Close"`
 - **ConfirmModal** ✅ - Confirmation dialog with customizable title, message (string or node), buttons, loading state, `confirmDisabled`, and variant (primary/danger)
 - **WatchModeChoice** ✅ - `src/components/ui/WatchModeChoice.tsx`: fieldset radio group "Entire catalog / New releases only" for watched authors/series (Watch dialog, Profile Change dialog); backlog note on New → Entire. See [features/watched-lists.md](../features/watched-lists.md)
 - **WatchModeControl** ✅ - `src/components/profile/WatchModeControl.tsx`: watched card mode line (cutoff shown as its UTC day) + bordered Change button → dialog (Save disabled until changed, PATCH; a failed Save shows a `role="alert"` message)
@@ -262,6 +262,7 @@ interface UnifiedPaginationProps {
 
 ## Fixed Issues
 
+- **Page scrolled behind an open dialog:** every AudiobookCard/RequestCard mounts a closed AudiobookDetailsModal, whose effect set `body.style.overflow = 'unset'` when closed and on unmount; InteractiveTorrentSearchModal and admin ConfirmDialog cleared it to `''` on close even over the details modal. Each now locks only while open and restores the value it found. Details and search modals are `role=dialog aria-modal` with a label; toasts are `role=alert` (error) / `status`; the mobile menu toggle has `aria-expanded`/`aria-controls`; search, authors and series clear buttons are labelled "Clear search"
 - **#671 Header user menu stayed open** (`src/components/layout/Header.tsx`): it closed only from its own items and the avatar button. Now, while open, a `mousedown` outside both the portaled menu (`dropdownRef`) and the avatar button's wrapper (`containerRef`, counted as inside so the button still toggles it shut) closes it; Escape closes it and focuses the avatar button. Listeners exist only while open. A theme pick inside the menu keeps it open. Tests: `tests/components/layout/Header.user-menu.test.tsx`; e2e `e2e/specs/regressions/671-header-user-menu.spec.ts`
 
 ## Responsive Breakpoints
