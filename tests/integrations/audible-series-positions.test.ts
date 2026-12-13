@@ -71,7 +71,7 @@ describe('fillSeriesPositions', () => {
     expect(fakeAudible.fetch).toHaveBeenCalledTimes(1);
     const [path, config, options] = fakeAudible.fetch.mock.calls[0];
     expect(path).toBe('/1.0/catalog/products');
-    expect(config.params).toMatchObject({ asins: 'B0H36S85HC,B0H6N477LX,B0H6N6TH8T', num_results: 3, response_groups: 'series' });
+    expect(config.params).toMatchObject({ asins: 'B0H36S85HC,B0H6N477LX,B0H6N6TH8T', num_results: 3, response_groups: 'series,product_attrs' });
     expect(config.timeout).toBeLessThanOrEqual(3000);
     expect(options).toEqual({ catalog: true });
     expect(out.map((b) => b.seriesPart)).toEqual(['1', '2', '3']);
@@ -176,5 +176,19 @@ describe('fillSeriesPositions', () => {
     expect(fakeAudible.fetch).toHaveBeenCalledTimes(1);
     expect(fakeAudible.fetch.mock.calls[0][1].params.asins).toBe('B0MAINBK01,B0ALTBOOK1');
     expect(out.map((b) => b.seriesPart)).toEqual(['1', '1', undefined]);
+  });
+
+  it('adds the catalog publisher to rows it looked up, from the same call', async () => {
+    fakeAudible.fetch.mockResolvedValue({ data: { data: { products: [
+      { asin: 'B0H36S85HC', publisher_name: 'Graphic Audio LLC', series: [{ asin: SERIES, sequence: '1' }] },
+      { asin: 'B0H6N477LX', publisher_name: ' ', series: [{ asin: SERIES, sequence: '1' }] },
+      { asin: 'B0H6N6TH8T', series: [{ asin: SERIES, sequence: '2' }] },
+    ] } } });
+    const fill = await load();
+
+    const out = await fill([...positionless().slice(0, 2), row('B0H6N6TH8T', { publisherName: 'Recorded Books' })], SERIES);
+
+    expect(fakeAudible.fetch).toHaveBeenCalledTimes(1);
+    expect(out.map((r) => r.publisherName)).toEqual(['Graphic Audio LLC', undefined, 'Recorded Books']);
   });
 });

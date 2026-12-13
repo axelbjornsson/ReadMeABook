@@ -103,7 +103,7 @@ describe('Watch confirm dialog: editions (series)', () => {
     expect(screen.getByRole('group', { name: 'Which editions?' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /One edition per book/ })).toBeChecked();
 
-    const select = screen.getByRole('combobox', { name: 'Narrator' });
+    const select = screen.getByRole('combobox', { name: 'Narrator or edition' });
     expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['', 'Ada Vale', 'Rook Hale']);
 
     fireEvent.change(select, { target: { value: 'Rook Hale' } });
@@ -113,9 +113,9 @@ describe('Watch confirm dialog: editions (series)', () => {
 
   it('All editions hides the narrator and sends none', async () => {
     openDialog(BOOKS);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Narrator' }), { target: { value: 'Rook Hale' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Narrator or edition' }), { target: { value: 'Rook Hale' } });
     fireEvent.click(screen.getByRole('radio', { name: /All editions/ }));
-    expect(screen.queryByRole('combobox', { name: 'Narrator' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Narrator or edition' })).not.toBeInTheDocument();
 
     await watch();
     expect(calls.addSeries[0][4]).toEqual({ oneEditionPerBook: false, preferredNarrator: null });
@@ -128,6 +128,6 @@ describe('Watch confirm dialog: editions (series)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Watch Series' }));
     expect(screen.getByRole('radio', { name: /One edition per book/ })).toBeChecked();
-    expect(screen.getByRole('combobox', { name: 'Narrator' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Narrator or edition' })).toHaveValue('');
   });
 });

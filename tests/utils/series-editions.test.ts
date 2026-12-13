@@ -5,11 +5,13 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  editionProduction,
   hasEditionChoice,
   narratorChoices,
   narratorMatch,
   narratorNames,
   oneEditionPerBook,
+  preferredProduction,
   seriesSlots,
   type EditionBook,
   type HeldEdition,
@@ -166,5 +168,89 @@ describe('narratorChoices / hasEditionChoice', () => {
   it('a covered box set is a choice too', () => {
     expect(hasEditionChoice([book('BOX', '1-2', ADA), book('B1', '1', ADA), book('B2', '2', ADA)])).toBe(true);
     expect(hasEditionChoice(SERIES)).toBe(true);
+  });
+});
+
+// Real-shaped ACOTAR: Elizabeth Evans standard editions, GraphicAudio recasts every book and part
+const GA = (asin: string, part: string, title: string, cast: string, extra: Partial<EditionBook> = {}) =>
+  book(asin, part, cast, { title, ...extra });
+const ACOTAR = [
+  book('A1EE', '1', 'Elizabeth Evans', { title: 'A Court of Thorns and Roses' }),
+  GA('A1GA1', '1', 'A Court of Thorns and Roses (Part 1 of 2) (Dramatized Adaptation)', 'Bradley Foster Smith, Amanda Forstrom, Colleen Delany, Nora Achrati'),
+  GA('A1GA2', '1', 'A Court of Thorns and Roses (Part 2 of 2) (Dramatized Adaptation)', 'Amanda Forstrom, Melody Muze, Jeff Gurner, Alejandro Ruiz'),
+  book('A2EE', '2', 'Elizabeth Evans', { title: 'A Court of Mist and Fury' }),
+  GA('A2GA1', '2', 'A Court of Mist and Fury (Part 1 of 2) (Dramatized Adaptation)', 'Melody Muze, Colleen Delany, Rich Lawrence, Thomas Penny'),
+  GA('A2GA2', '2', 'A Court of Mist and Fury (Part 2 of 2) (Dramatized Adaptation)', 'Colleen Delany, Neil Hellegers, Mark Sanderlin'),
+  book('A3EE', '3', 'Elizabeth Evans', { title: 'A Court of Wings and Ruin' }),
+  GA('A3GA1', '3', 'A Court of Wings and Ruin (1 of 3) [Dramatized Adaptation]', 'Ken Jackson, Tamara Fernandez, Rodney Lizcano'),
+  GA('A3GA2', '3', 'A Court of Wings and Ruin (2 of 3) [Dramatized Adaptation]', 'Scott McCormick, Sarah Mollo-Christensen'),
+  GA('A3GA3', '3', 'A Court of Wings and Ruin (3 of 3) [Dramatized Adaptation]', 'Bryan Vance, Jenna Sharpe, Kevin Collins'),
+];
+
+describe('editionProduction', () => {
+  it('classifies dramatized and full-cast productions by title, narrator and publisher', () => {
+    expect(editionProduction({ title: 'Onyx Storm (Part 1 of 2) (Dramatized Adaptation)', narrator: 'Robb Moreira' })).toBe('Dramatized Adaptation');
+    expect(editionProduction({ title: 'Red Rising [Dramatized Adaptation]' })).toBe('Dramatized Adaptation');
+    expect(editionProduction({ title: 'Dune (Audio Drama)' })).toBe('Dramatized Adaptation');
+    expect(editionProduction({ title: 'Iron Gold', narrator: 'Ken Jackson, Jenna Sharpe', publisherName: 'Graphic Audio LLC' })).toBe('Dramatized Adaptation');
+    expect(editionProduction({ title: 'Golden Son', publisherName: 'GraphicAudio' })).toBe('Dramatized Adaptation');
+    expect(editionProduction({ title: "Harry Potter and the Philosopher's Stone (Full-Cast Edition)", narrator: 'Hugh Laurie, Full Cast' })).toBe('Full Cast');
+    expect(editionProduction({ title: 'Wing and Claw', narrator: 'Ensemble Cast' })).toBe('Full Cast');
+  });
+
+  it('leaves standard editions, multi-narrator ones included, to their narrators', () => {
+    expect(editionProduction({ title: 'Dune', narrator: 'Scott Brick, Orlagh Cassidy, Euan Morton, Simon Vance' })).toBeNull();
+    expect(editionProduction({ title: 'A Court of Thorns and Roses', narrator: 'Jennifer Ikeda', publisherName: 'Recorded Books' })).toBeNull();
+    expect(editionProduction({ title: 'Casting Shadows' })).toBeNull();
+  });
+
+  it('reads a stored production preference, case-insensitively', () => {
+    expect(preferredProduction('dramatized adaptation')).toBe('Dramatized Adaptation');
+    expect(preferredProduction('Full Cast')).toBe('Full Cast');
+    expect(preferredProduction('Elizabeth Evans')).toBeNull();
+    expect(preferredProduction(null)).toBeNull();
+  });
+});
+
+describe('dramatized productions across a series', () => {
+  it('offers one "Dramatized Adaptation" choice instead of every cast list', () => {
+    expect(narratorChoices(ACOTAR)).toEqual(['Dramatized Adaptation', 'Elizabeth Evans']);
+  });
+
+  it('"Dramatized Adaptation" picks every book of the production, all parts, whatever the cast', () => {
+    expect(picked(ACOTAR, { preferredNarrator: 'Dramatized Adaptation' }))
+      .toEqual(['A1GA1', 'A1GA2', 'A2GA1', 'A2GA2', 'A3GA1', 'A3GA2', 'A3GA3']);
+  });
+
+  it('Auto prefers the standard edition when nothing is held', () => {
+    expect(picked(ACOTAR)).toEqual(['A1EE', 'A2EE', 'A3EE']);
+  });
+
+  it('Auto follows a held dramatized book to the rest of the series', () => {
+    expect(picked(ACOTAR, { held: held([['A1GA1', 'owned'], ['A1GA2', 'owned']]) }))
+      .toEqual(['A1GA1', 'A1GA2', 'A2GA1', 'A2GA2', 'A3GA1', 'A3GA2', 'A3GA3']);
+  });
+
+  it('a narrator choice still picks that narrator', () => {
+    expect(picked(ACOTAR, { preferredNarrator: 'Elizabeth Evans' })).toEqual(['A1EE', 'A2EE', 'A3EE']);
+  });
+
+  it('keeps parts with no shared actor together (Onyx Storm)', () => {
+    const books = [
+      book('OSSTD', '3', 'Rebecca Soler', { title: 'Onyx Storm', durationMinutes: 1500 }),
+      GA('OSGA1', '3', 'Onyx Storm (Part 1 of 2) (Dramatized Adaptation)', "Robb Moreira, Torian Brackett, k'Lai Rivera"),
+      GA('OSGA2', '3', 'Onyx Storm (Part 2 of 2) (Dramatized Adaptation)', 'Megan Poppy, Laura C. Harris, Su Ling Chan'),
+    ];
+    expect(picked(books, { preferredNarrator: 'Dramatized Adaptation' })).toEqual(['OSGA1', 'OSGA2']);
+  });
+
+  it('detects a GraphicAudio edition by publisher alone', () => {
+    const books = [
+      book('RR1TGR', '1', 'Tim Gerard Reynolds', { title: 'Red Rising' }),
+      book('RR1GA', '1', 'Ken Jackson, Jenna Sharpe, Bryan Vance', { title: 'Red Rising', publisherName: 'Graphic Audio LLC' }),
+    ];
+    expect(narratorChoices(books)).toEqual(['Dramatized Adaptation', 'Tim Gerard Reynolds']);
+    expect(picked(books)).toEqual(['RR1TGR']);
+    expect(picked(books, { preferredNarrator: 'Dramatized Adaptation' })).toEqual(['RR1GA']);
   });
 });

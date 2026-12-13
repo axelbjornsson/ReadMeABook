@@ -14,7 +14,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { EditionChoice } from '@/components/ui/EditionChoice';
 import { useSeriesDetail } from '@/lib/hooks/useSeries';
 import { useUpdateWatchedSeries } from '@/lib/hooks/useWatchedSeries';
-import { narratorChoices } from '@/lib/utils/series-editions';
+import { narratorChoices, preferredProduction } from '@/lib/utils/series-editions';
 import type { WatchEditionFields } from '@/lib/utils/watch-mode';
 
 interface SeriesEditionControlProps {
@@ -28,7 +28,9 @@ interface SeriesEditionControlProps {
 
 export function editionLabel({ oneEditionPerBook, preferredNarrator }: WatchEditionFields): string {
   if (!oneEditionPerBook) return 'All editions';
-  return preferredNarrator ? `One edition per book, narrated by ${preferredNarrator}` : 'One edition per book';
+  if (!preferredNarrator) return 'One edition per book';
+  const production = preferredProduction(preferredNarrator);
+  return production ? `One edition per book, ${production}` : `One edition per book, narrated by ${preferredNarrator}`;
 }
 
 export function SeriesEditionControl({ id, seriesAsin, name, oneEditionPerBook, preferredNarrator }: SeriesEditionControlProps) {

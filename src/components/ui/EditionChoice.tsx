@@ -76,7 +76,7 @@ export function EditionChoice({ value, onChange, narrators, narratorsLoading = f
       {showNarrator && (
         <div>
           <label htmlFor={selectId} className="block text-sm font-medium text-gray-900 dark:text-white mb-1">
-            Narrator
+            Narrator or edition
           </label>
           <select
             id={selectId}
@@ -84,7 +84,7 @@ export function EditionChoice({ value, onChange, narrators, narratorsLoading = f
             onChange={(e) => onChange({ oneEditionPerBook: true, preferredNarrator: e.target.value || null })}
             className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           >
-            <option value="">Auto: the narrator you already have, else the one with the most books</option>
+            <option value="">Auto: the narrator or edition you already have, else a standard edition by the narrator with the most books</option>
             {options.map((narrator) => (
               <option key={narrator} value={narrator}>{narrator}</option>
             ))}
@@ -92,7 +92,7 @@ export function EditionChoice({ value, onChange, narrators, narratorsLoading = f
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {narratorsLoading && options.length === 0
               ? 'Loading narrators…'
-              : "A book this narrator didn't record gets its other edition."}
+              : "A book this narrator or edition doesn't cover gets its other edition. Dramatized and full-cast editions count as one, whatever their cast."}
           </p>
         </div>
       )}

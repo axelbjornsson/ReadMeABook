@@ -4,7 +4,8 @@
  *
  * Only for unlabelled rows local dedup would merge or a work links to another row in view (#599):
  * one catalog batch call per 50 such rows (3 s deadline each) reads the `series[]` entry of this
- * very series. 24 h cache per region:series:ASIN (a 400 is cached as unknown); 15 min pause after a
+ * very series, plus `publisher_name` (product_attrs: tells GraphicAudio productions apart, same call).
+ * 24 h cache per region:series:ASIN (a 400 is cached as unknown); 15 min pause after a
  * 429/5xx/timeout, apart from SeriesFill's; a failure leaves positions unknown (no veto, no persist).
  */
 
@@ -25,13 +26,13 @@ const CHUNK_SIZE = 50;
 const DEADLINE_MS = 3000;
 
 let pausedUntil = 0;
-/** region:seriesAsin:ASIN -> normalized position (null: the catalog lists none for this series) */
-const cache = new Map<string, { position: string | null; expiresAt: number }>();
+/** region:seriesAsin:ASIN -> normalized position (null: the catalog lists none for this series) and publisher */
+const cache = new Map<string, { position: string | null; publisher?: string; expiresAt: number }>();
 const keyOf = (region: string, seriesAsin: string, asin: string) => `${region}:${seriesAsin}:${asin}`;
 
-function remember(key: string, position: string | null): void {
+function remember(key: string, position: string | null, publisher?: string): void {
   cache.delete(key);
-  cache.set(key, { position, expiresAt: Date.now() + SERIES_CACHE_TTL_MS });
+  cache.set(key, { position, publisher, expiresAt: Date.now() + SERIES_CACHE_TTL_MS });
   while (cache.size > SERIES_CACHE_MAX_ENTRIES) {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
@@ -39,7 +40,7 @@ function remember(key: string, position: string | null): void {
   }
 }
 
-function cached(key: string): { position: string | null } | undefined {
+function cached(key: string): { position: string | null; publisher?: string } | undefined {
   const hit = cache.get(key);
   return hit && hit.expiresAt > Date.now() ? hit : undefined;
 }
@@ -84,14 +85,18 @@ function mergeCandidates(rows: AudibleAudiobook[], linked: ReadonlySet<string>):
 async function fetchPositions(asins: string[], seriesAsin: string, region: string): Promise<void> {
   const budget = catalogBudget(DEADLINE_MS);
   try {
-    const params = { asins: asins.join(','), num_results: asins.length, response_groups: 'series' };
+    const params = { asins: asins.join(','), num_results: asins.length, response_groups: 'series,product_attrs' };
     const { data: response } = await getAudibleService().fetch(
       CATALOG_PRODUCTS, { params, signal: budget.signal, timeout: DEADLINE_MS }, { catalog: true });
-    const products = (response?.data as { products?: Array<{ asin?: string; series?: CatalogSeriesEntry[] }> } | undefined)?.products;
+    type Product = { asin?: string; series?: CatalogSeriesEntry[]; publisher_name?: string };
+    const products = (response?.data as { products?: Product[] } | undefined)?.products;
     const byAsin = new Map((Array.isArray(products) ? products : []).map((p) => [p?.asin, p]));
     for (const asin of asins) {
-      const entry = byAsin.get(asin)?.series?.find((s) => s?.asin === seriesAsin);
-      remember(keyOf(region, seriesAsin, asin), parseSeriesPositionLabel(entry?.sequence) ?? null);
+      const product = byAsin.get(asin);
+      const entry = product?.series?.find((s) => s?.asin === seriesAsin);
+      const publisher = typeof product?.publisher_name === 'string' && product.publisher_name.trim()
+        ? product.publisher_name.trim() : undefined;
+      remember(keyOf(region, seriesAsin, asin), parseSeriesPositionLabel(entry?.sequence) ?? null, publisher);
     }
   } finally {
     budget.done();
@@ -127,10 +132,12 @@ async function fill(rows: AudibleAudiobook[], seriesAsin: string, linked: Readon
 
   let found = 0;
   const out = rows.map((row) => {
-    const position = candidates.includes(row.asin) ? cached(keyOf(region, seriesAsin, row.asin))?.position : null;
-    if (!position) return row;
+    const hit = candidates.includes(row.asin) ? cached(keyOf(region, seriesAsin, row.asin)) : undefined;
+    const publisherName = row.publisherName || hit?.publisher;
+    const filled = publisherName && publisherName !== row.publisherName ? { ...row, publisherName } : row;
+    if (!hit?.position) return filled;
     found++;
-    return { ...row, seriesPart: position };
+    return { ...filled, seriesPart: hit.position };
   });
   logger.debug(`Series ${seriesAsin}: ${candidates.length} unlabelled rows to tell apart, ${found} positions found`);
   return out;

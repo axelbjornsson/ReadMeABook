@@ -55,6 +55,7 @@ describe('SeriesEditionControl', () => {
   it.each([
     [{ oneEditionPerBook: true, preferredNarrator: null }, 'One edition per book'],
     [{ oneEditionPerBook: true, preferredNarrator: 'Rook Hale' }, 'One edition per book, narrated by Rook Hale'],
+    [{ oneEditionPerBook: true, preferredNarrator: 'Dramatized Adaptation' }, 'One edition per book, Dramatized Adaptation'],
     [{ oneEditionPerBook: false, preferredNarrator: null }, 'All editions'],
   ])('labels %o as "%s"', (props, label) => {
     renderControl(props);
@@ -73,7 +74,7 @@ describe('SeriesEditionControl', () => {
     openDialog();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 
-    const select = screen.getByRole('combobox', { name: 'Narrator' });
+    const select = screen.getByRole('combobox', { name: 'Narrator or edition' });
     expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['', 'Ada Vale', 'Rook Hale']);
     fireEvent.change(select, { target: { value: 'Rook Hale' } });
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
@@ -97,7 +98,7 @@ describe('SeriesEditionControl', () => {
     renderControl({ preferredNarrator: 'Rook Hale' });
     openDialog();
 
-    const select = screen.getByRole('combobox', { name: 'Narrator' });
+    const select = screen.getByRole('combobox', { name: 'Narrator or edition' });
     expect(select).toHaveValue('Rook Hale');
   });
 
