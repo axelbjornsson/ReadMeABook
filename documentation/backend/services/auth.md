@@ -412,8 +412,6 @@ oidc.admin_claim_value       = 'readmeabook-admin'
 - **OIDC PKCE**: All OIDC flows use PKCE (Proof Key for Code Exchange) for enhanced security
 
 ## Fixed Issues
-- **Plex Home PIN guessing:** `POST /api/auth/plex/switch-profile` with a `pin` reserves a `plex-profile-pin` slot per sign-in (`pinId`) and profile, refunded on success; over the limit: 429 `{error:'TooManyAttempts'}` + `Retry-After`.
-- **JWT algorithm pinned:** `verifyAccessToken`/`verifyRefreshToken`/download-token verify pass `{ algorithms: ['HS256'] }` (tokens are signed with the HS256 default).
 
 - **OIDC accounts:** OIDC sign-in is kept to OIDC accounts.
 - **Plex profile identity:** profile sign-in takes the profile's identity from Plex and requires a profile from the account's Home list.
@@ -431,6 +429,8 @@ oidc.admin_claim_value       = 'readmeabook-admin'
 - **Author and series catalog routes:** `/api/authors/:asin`, `/api/authors/:asin/books`, `/api/authors/search`, `/api/series/:asin` and `/api/series/search` use `requireAuth` like the other signed-in routes: the account must still exist, be approved, and its sessions must not be revoked. API tokens get 403 (not on the allowlist; previously 401). Popular, new releases, category and audiobook search are unchanged.
 - **Admin checks use the current role:** `requireAuth` selects `role` in its existing user lookup and sets `request.user.role` from the account, not the access token, so `requireAdmin`/`requireLocalAdmin` and route role checks follow a role change (either way) on the next request. API tokens: effective role = token role capped by the owner's current role (never raised on promotion). `/api/auth/refresh` already issued the current role.
 - **Discovery routes check the account before adding request details:** `/api/audiobooks/popular`, `/new-releases`, `/category/:categoryId` and `/search` take the caller from `getOptionalAuthUser` (same account checks as `requireAuth`). Request details (`isRequested`, `requestStatus`, `requestId`, `requestedByUserId`, `requestedByUsername`) and ignore flags are added only for a checked account; any other caller gets the same books with none of them. Signed-in responses unchanged. The unchecked `getCurrentUser`, `getCurrentUserAsync` and `isAdmin` helpers were removed.
+- **Plex Home PIN guessing:** `POST /api/auth/plex/switch-profile` with a `pin` reserves a `plex-profile-pin` slot per sign-in (`pinId`) and profile, refunded on success; over the limit: 429 `{error:'TooManyAttempts'}` + `Retry-After`.
+- **JWT algorithm pinned:** `verifyAccessToken`/`verifyRefreshToken`/download-token verify pass `{ algorithms: ['HS256'] }` (tokens are signed with the HS256 default).
 
 ## Tech Stack
 
