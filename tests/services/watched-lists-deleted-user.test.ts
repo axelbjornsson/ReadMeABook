@@ -33,6 +33,7 @@ vi.mock('@/lib/utils/deduplicate-audiobooks', () => ({
 vi.mock('@/lib/services/works.service', () => ({
   persistDedupGroups: vi.fn(),
   getSiblingAsins: vi.fn(async () => new Map()),
+  collapseByExistingWorks: async (books: unknown[]) => books,
 }));
 vi.mock('@/lib/services/request-creator.service', () => ({ createRequestForUser }));
 vi.mock('@/lib/services/watched-lists-releases', async (importOriginal) => ({

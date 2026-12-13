@@ -9,6 +9,7 @@ import { useState } from 'react';
 import useSWR, { mutate } from 'swr';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchWithAuth } from '@/lib/utils/api';
+import type { WatchEditionFields } from '@/lib/utils/watch-mode';
 
 export interface WatchedSeriesItem {
   id: string;
@@ -19,6 +20,10 @@ export interface WatchedSeriesItem {
   /** false = entire catalog; true = only books released since newReleasesSince */
   newReleasesOnly: boolean;
   newReleasesSince: string | null;
+  /** true = one edition per book; false = all editions */
+  oneEditionPerBook: boolean;
+  /** One edition per book: the narrator to prefer; null = Auto */
+  preferredNarrator: string | null;
   createdAt: string;
 }
 
@@ -48,7 +53,14 @@ export function useAddWatchedSeries() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const addSeries = async (seriesAsin: string, seriesTitle: string, coverArtUrl?: string, newReleasesOnly = false) => {
+  /** `edition` omitted: the server default (one edition per book, Auto narrator) */
+  const addSeries = async (
+    seriesAsin: string,
+    seriesTitle: string,
+    coverArtUrl?: string,
+    newReleasesOnly = false,
+    edition?: WatchEditionFields
+  ) => {
     if (!accessToken) throw new Error('Not authenticated');
 
     setIsLoading(true);
@@ -58,7 +70,7 @@ export function useAddWatchedSeries() {
       const response = await fetchWithAuth('/api/user/watched-series', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ seriesAsin, seriesTitle, coverArtUrl, newReleasesOnly }),
+        body: JSON.stringify({ seriesAsin, seriesTitle, coverArtUrl, newReleasesOnly, ...edition }),
       });
 
       const data = await response.json();
@@ -126,8 +138,7 @@ export function useUpdateWatchedSeries() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /** Switch a watch between entire catalog (false) and new releases only (true). */
-  const setNewReleasesOnly = async (id: string, newReleasesOnly: boolean) => {
+  const update = async (id: string, changes: Partial<WatchEditionFields> & { newReleasesOnly?: boolean }) => {
     if (!accessToken) throw new Error('Not authenticated');
 
     setIsLoading(true);
@@ -137,7 +148,7 @@ export function useUpdateWatchedSeries() {
       const response = await fetchWithAuth(`/api/user/watched-series/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newReleasesOnly }),
+        body: JSON.stringify(changes),
       });
 
       const data = await response.json();
@@ -158,5 +169,11 @@ export function useUpdateWatchedSeries() {
     }
   };
 
-  return { setNewReleasesOnly, isLoading, error };
+  /** Switch a watch between entire catalog (false) and new releases only (true). */
+  const setNewReleasesOnly = (id: string, newReleasesOnly: boolean) => update(id, { newReleasesOnly });
+
+  /** Switch a watch between one edition per book (with a narrator, null = Auto) and all editions. */
+  const setEditions = (id: string, edition: WatchEditionFields) => update(id, edition);
+
+  return { setNewReleasesOnly, setEditions, isLoading, error };
 }

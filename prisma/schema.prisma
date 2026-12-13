@@ -728,6 +728,8 @@ model WatchedSeries {
   coverArtUrl   String?   @map("cover_art_url") @db.Text
   lastCheckedAt DateTime? @map("last_checked_at")
   newReleasesSince DateTime? @map("new_releases_since") // null = entire catalog; set = only books released from this day on
+  oneEditionPerBook Boolean  @default(false) @map("one_edition_per_book") // false = all editions (every watch made before this field); true = one edition per book
+  preferredNarrator String?  @map("preferred_narrator") // one edition per book: narrator as Audible lists it; null = Auto
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 

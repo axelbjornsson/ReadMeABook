@@ -57,6 +57,7 @@ const mockGetSiblingAsins = vi.fn();
 vi.mock('@/lib/services/works.service', () => ({
   persistDedupGroups: (...args: any[]) => mockPersistDedupGroups(...args),
   getSiblingAsins: (...args: any[]) => mockGetSiblingAsins(...args),
+  collapseByExistingWorks: async (books: unknown[]) => books,
 }));
 
 // Mock request creator

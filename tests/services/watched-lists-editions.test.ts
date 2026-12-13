@@ -42,6 +42,7 @@ const mockPersist = vi.fn(() => new Promise<void>(() => {}));
 vi.mock('@/lib/services/works.service', () => ({
   persistDedupGroups: (...a: unknown[]) => mockPersist(...(a as [])),
   getSiblingAsins: vi.fn(async () => new Map()),
+  collapseByExistingWorks: async (books: AudibleAudiobook[]) => books,
 }));
 
 const mockCreateRequestForUser = vi.fn();

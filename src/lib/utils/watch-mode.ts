@@ -4,6 +4,7 @@
  *
  * Pure helpers for a watched author or series' request mode. A watch stores one
  * nullable `newReleasesSince`: null = entire catalog, a date = new releases only.
+ * Series watches also store an edition choice (`oneEditionPerBook`, `preferredNarrator`).
  */
 
 import { toReleaseDay } from './release-date';
@@ -31,6 +32,18 @@ export function nextNewReleasesSince(
 export function watchModeFields(row: { newReleasesSince?: Date | null }): WatchModeFields {
   const since = row.newReleasesSince ?? null;
   return { newReleasesOnly: since !== null, newReleasesSince: since };
+}
+
+export interface WatchEditionFields {
+  oneEditionPerBook: boolean;
+  /** One edition per book only: the narrator to prefer; null = Auto */
+  preferredNarrator: string | null;
+}
+
+/** API shape of a series watch's edition choice. */
+export function watchEditionFields(row: { oneEditionPerBook?: boolean | null; preferredNarrator?: string | null }): WatchEditionFields {
+  const oneEditionPerBook = row.oneEditionPerBook === true;
+  return { oneEditionPerBook, preferredNarrator: oneEditionPerBook ? row.preferredNarrator ?? null : null };
 }
 
 /**

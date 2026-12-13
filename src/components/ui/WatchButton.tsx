@@ -4,30 +4,43 @@
  *
  * Reusable toggle button for watching/unwatching a series or author.
  * Shows a confirmation modal before watching, with the choice of entire catalog or
- * new releases only (default entire catalog). Unwatching is instant.
+ * new releases only (default entire catalog). Series: one edition per book (default) or all
+ * editions, shown only when the page's books list more than one edition of a book.
+ * Unwatching is instant.
  */
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useWatchedSeries, useAddWatchedSeries, useDeleteWatchedSeries } from '@/lib/hooks/useWatchedSeries';
 import { useWatchedAuthors, useAddWatchedAuthor, useDeleteWatchedAuthor } from '@/lib/hooks/useWatchedAuthors';
 import { ConfirmModal } from './ConfirmModal';
 import { WatchModeChoice } from './WatchModeChoice';
+import { EditionChoice } from './EditionChoice';
+import { hasEditionChoice, narratorChoices, type EditionBook } from '@/lib/utils/series-editions';
+import type { WatchEditionFields } from '@/lib/utils/watch-mode';
+
+const DEFAULT_EDITION: WatchEditionFields = { oneEditionPerBook: true, preferredNarrator: null };
+const NO_BOOKS: EditionBook[] = [];
 
 interface WatchSeriesButtonProps {
   seriesAsin: string;
   seriesTitle: string;
   coverArtUrl?: string;
+  /** The series' books as the page loaded them: they decide whether the edition choice shows */
+  books?: EditionBook[];
 }
 
-export function WatchSeriesButton({ seriesAsin, seriesTitle, coverArtUrl }: WatchSeriesButtonProps) {
+export function WatchSeriesButton({ seriesAsin, seriesTitle, coverArtUrl, books = NO_BOOKS }: WatchSeriesButtonProps) {
   const { series } = useWatchedSeries();
   const { addSeries, isLoading: isAdding } = useAddWatchedSeries();
   const { deleteSeries, isLoading: isDeleting } = useDeleteWatchedSeries();
   const [error, setError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [newReleasesOnly, setNewReleasesOnly] = useState(false);
+  const [edition, setEdition] = useState<WatchEditionFields>(DEFAULT_EDITION);
+  const showEditions = useMemo(() => hasEditionChoice(books), [books]);
+  const narrators = useMemo(() => narratorChoices(books), [books]);
 
   const watchedEntry = series.find((s) => s.seriesAsin === seriesAsin);
   const isWatching = !!watchedEntry;
@@ -43,8 +56,9 @@ export function WatchSeriesButton({ seriesAsin, seriesTitle, coverArtUrl }: Watc
         setError(err instanceof Error ? err.message : 'Failed');
       }
     } else {
-      // Show confirmation before watching (entire catalog preselected)
+      // Show confirmation before watching (entire catalog, one edition per book preselected)
       setNewReleasesOnly(false);
+      setEdition(DEFAULT_EDITION);
       setShowConfirm(true);
     }
   };
@@ -53,7 +67,7 @@ export function WatchSeriesButton({ seriesAsin, seriesTitle, coverArtUrl }: Watc
     setShowConfirm(false);
     setError(null);
     try {
-      await addSeries(seriesAsin, seriesTitle, coverArtUrl, newReleasesOnly);
+      await addSeries(seriesAsin, seriesTitle, coverArtUrl, newReleasesOnly, edition);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     }
@@ -95,7 +109,12 @@ export function WatchSeriesButton({ seriesAsin, seriesTitle, coverArtUrl }: Watc
         onClose={() => setShowConfirm(false)}
         onConfirm={handleConfirmWatch}
         title={`Watch "${seriesTitle}"?`}
-        message={<WatchModeChoice kind="series" name={seriesTitle} value={newReleasesOnly} onChange={setNewReleasesOnly} />}
+        message={
+          <div className="space-y-5">
+            <WatchModeChoice kind="series" name={seriesTitle} value={newReleasesOnly} onChange={setNewReleasesOnly} />
+            {showEditions && <EditionChoice value={edition} onChange={setEdition} narrators={narrators} />}
+          </div>
+        }
         confirmText="Watch"
         isLoading={isAdding}
       />

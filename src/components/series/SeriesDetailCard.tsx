@@ -117,6 +117,7 @@ export function SeriesDetailCard({ series, squareCovers = false }: SeriesDetailC
             seriesAsin={series.asin}
             seriesTitle={series.title}
             coverArtUrl={series.books[0]?.coverArtUrl}
+            books={series.books}
           />
         </div>
 

@@ -50,7 +50,7 @@ describe('Watch confirm dialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: /New releases only/ }));
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Watch' })); });
-    expect(calls.addSeries).toEqual([['B0SERIES01', 'The Glass Orchard', undefined, true]]);
+    expect(calls.addSeries).toEqual([['B0SERIES01', 'The Glass Orchard', undefined, true, { oneEditionPerBook: true, preferredNarrator: null }]]);
   });
 
   it('shows both options as one named radio group with their descriptions', () => {
@@ -74,5 +74,60 @@ describe('Watch confirm dialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Watch Author' }));
     expect(screen.getByRole('radio', { name: /Entire catalog/ })).toBeChecked();
+  });
+});
+
+describe('Watch confirm dialog: editions (series)', () => {
+  const book = (asin: string, seriesPart: string, narrator: string) => ({ asin, title: `The Glass Orchard, Book ${seriesPart}`, narrator, seriesPart });
+  // Ada reads books 1-3; Rook re-recorded books 1 and 2
+  const BOOKS = [
+    book('B1ADA', '1', 'Ada Vale'), book('B1ROOK', '1', 'Rook Hale'),
+    book('B2ADA', '2', 'Ada Vale'), book('B2ROOK', '2', 'Rook Hale'), book('B3ADA', '3', 'Ada Vale'),
+  ];
+  const openDialog = (books: ReturnType<typeof book>[]) => {
+    render(<WatchSeriesButton seriesAsin="B0SERIES01" seriesTitle="The Glass Orchard" books={books} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Series' }));
+  };
+  const watch = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Watch' })); });
+
+  it('shows no edition choice when every book has one edition, and still watches one edition per book', async () => {
+    openDialog([book('B1ADA', '1', 'Ada Vale'), book('B2ADA', '2', 'Ada Vale')]);
+    expect(screen.queryByRole('group', { name: 'Which editions?' })).not.toBeInTheDocument();
+
+    await watch();
+    expect(calls.addSeries[0][4]).toEqual({ oneEditionPerBook: true, preferredNarrator: null });
+  });
+
+  it('offers one edition per book first, with the narrators of the books that have a choice', async () => {
+    openDialog(BOOKS);
+    expect(screen.getByRole('group', { name: 'Which editions?' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /One edition per book/ })).toBeChecked();
+
+    const select = screen.getByRole('combobox', { name: 'Narrator' });
+    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(['', 'Ada Vale', 'Rook Hale']);
+
+    fireEvent.change(select, { target: { value: 'Rook Hale' } });
+    await watch();
+    expect(calls.addSeries[0][4]).toEqual({ oneEditionPerBook: true, preferredNarrator: 'Rook Hale' });
+  });
+
+  it('All editions hides the narrator and sends none', async () => {
+    openDialog(BOOKS);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Narrator' }), { target: { value: 'Rook Hale' } });
+    fireEvent.click(screen.getByRole('radio', { name: /All editions/ }));
+    expect(screen.queryByRole('combobox', { name: 'Narrator' })).not.toBeInTheDocument();
+
+    await watch();
+    expect(calls.addSeries[0][4]).toEqual({ oneEditionPerBook: false, preferredNarrator: null });
+  });
+
+  it('starts at one edition per book, Auto, again each time the dialog opens', () => {
+    openDialog(BOOKS);
+    fireEvent.click(screen.getByRole('radio', { name: /All editions/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Series' }));
+    expect(screen.getByRole('radio', { name: /One edition per book/ })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: 'Narrator' })).toHaveValue('');
   });
 });

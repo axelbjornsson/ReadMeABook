@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { errorForLog, zodIssueDetails } from '@/lib/utils/zod-validation';
 import { RMABLogger } from '@/lib/utils/logger';
 import { readJsonBody } from '@/lib/utils/request-body';
-import { nextNewReleasesSince, watchModeFields } from '@/lib/utils/watch-mode';
+import { nextNewReleasesSince, watchEditionFields, watchModeFields } from '@/lib/utils/watch-mode';
 
 const logger = RMABLogger.create('API.WatchedSeries');
 
@@ -21,6 +21,10 @@ const AddWatchedSeriesSchema = z.object({
   coverArtUrl: z.string().url().optional(),
   /** true = request only books released from today on; default entire catalog */
   newReleasesOnly: z.boolean().optional(),
+  /** true (default) = one edition per book; false = all editions */
+  oneEditionPerBook: z.boolean().optional(),
+  /** One edition per book: narrator to prefer, as Audible lists it; null/omitted = Auto */
+  preferredNarrator: z.string().trim().min(1).max(500).nullable().optional(),
 });
 
 /**
@@ -48,6 +52,7 @@ export async function GET(request: NextRequest) {
           coverArtUrl: s.coverArtUrl,
           lastCheckedAt: s.lastCheckedAt,
           ...watchModeFields(s),
+          ...watchEditionFields(s),
           createdAt: s.createdAt,
         })),
       });
@@ -72,7 +77,7 @@ export async function POST(request: NextRequest) {
       const bodyResult = await readJsonBody(req);
       if (!bodyResult.ok) return bodyResult.response;
       const body = bodyResult.data;
-      const { seriesAsin, seriesTitle, coverArtUrl, newReleasesOnly } = AddWatchedSeriesSchema.parse(body);
+      const { seriesAsin, seriesTitle, coverArtUrl, newReleasesOnly, oneEditionPerBook = true, preferredNarrator } = AddWatchedSeriesSchema.parse(body);
 
       // Check for duplicate
       const existing = await prisma.watchedSeries.findUnique({
@@ -93,6 +98,8 @@ export async function POST(request: NextRequest) {
           seriesTitle,
           coverArtUrl: coverArtUrl || null,
           newReleasesSince: nextNewReleasesSince(null, newReleasesOnly === true),
+          oneEditionPerBook,
+          preferredNarrator: oneEditionPerBook ? preferredNarrator ?? null : null,
         },
       });
 
@@ -116,6 +123,7 @@ export async function POST(request: NextRequest) {
           coverArtUrl: watched.coverArtUrl,
           lastCheckedAt: watched.lastCheckedAt,
           ...watchModeFields(watched),
+          ...watchEditionFields(watched),
           createdAt: watched.createdAt,
         },
       }, { status: 201 });

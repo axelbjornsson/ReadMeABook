@@ -1,0 +1,231 @@
+/**
+ * Component: Series Editions (one edition per book)
+ * Documentation: documentation/features/watched-lists.md
+ *
+ * Pure rules for a series watch set to "One edition per book" (client-safe: the watch dialog
+ * uses them for its narrator list). Books are grouped by series position; each position gets one
+ * edition, ranked:
+ *   1. an edition the user holds (owned, then requested): a held book never gets a second edition
+ *   2. the chosen narrator (same narrators, then any shared name)
+ *   3. the narrator the user already holds in this series (most positions)
+ *   4. the narrator with the most positions in the series
+ *   5. the longer recording (unabridged over abridged), 6. the caller's score, 7. list order
+ * Parts of one production at one position ("Part 1 of 2", "Part 2 of 2") are all kept.
+ * A box set ("1-3") is dropped when every book it covers is listed on its own.
+ * Books without a known position are left as they are.
+ */
+
+import { normalizePosition } from './series-volume';
+
+export interface EditionBook {
+  asin: string;
+  title: string;
+  narrator?: string;
+  seriesPart?: string;
+  durationMinutes?: number;
+}
+
+export type HeldEdition = 'owned' | 'requested';
+
+export interface EditionOptions<T> {
+  /** A narrator string as Audible lists it; null/empty = Auto */
+  preferredNarrator?: string | null;
+  /** Editions the user already holds, by ASIN */
+  held?: ReadonlyMap<string, HeldEdition>;
+  /** Last tie-break (higher wins), e.g. metadataScore */
+  score?: (book: T) => number;
+}
+
+export interface EditionSlot<T> {
+  /** Normalized series position; undefined = no known position (a slot of one book) */
+  position?: string;
+  editions: T[];
+}
+
+export interface EditionPick<T> {
+  slot: EditionSlot<T>;
+  /** The picked edition, then any other parts of the same production */
+  books: T[];
+}
+
+export interface OneEditionResult<T> {
+  picks: EditionPick<T>[];
+  /** Other editions and covered box sets: not requested */
+  skipped: T[];
+}
+
+const NARRATOR_SPLIT_RE = /\s*(?:,|;|&|\band\b)\s*/i;
+const RANGE_RE = /^\D*?(\d+)\s*[-–—]\s*(\d+)\D*$/;
+const PART_RE = /\bpart\s*(\d+)/i;
+const MAX_RANGE = 100;
+
+/** Lowercased, sorted, unique narrator names ("Kate Reading, Michael Kramer" -> 2 names) */
+export function narratorNames(narrator?: string | null): string[] {
+  const names = (narrator ?? '')
+    .toLowerCase()
+    .split(NARRATOR_SPLIT_RE)
+    .map((name) => name.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  return [...new Set(names)].sort();
+}
+
+/** 2 = the same narrators, 1 = a name in common, 0 = none (or either unknown) */
+export function narratorMatch(a: string[], b: string[]): 0 | 1 | 2 {
+  if (a.length === 0 || b.length === 0) return 0;
+  if (a.length === b.length && a.every((name, i) => name === b[i])) return 2;
+  return a.some((name) => b.includes(name)) ? 1 : 0;
+}
+
+/** A range position ("1-3", "Books 1-3") whose every whole number is a listed position */
+function isCoveredBoxSet(seriesPart: string | undefined, positions: ReadonlySet<string>): boolean {
+  const match = (seriesPart ?? '').trim().match(RANGE_RE);
+  if (!match) return false;
+  const lo = Number(match[1]);
+  const hi = Number(match[2]);
+  if (!(lo < hi) || hi - lo > MAX_RANGE) return false;
+  for (let n = lo; n <= hi; n++) {
+    if (!positions.has(String(n))) return false;
+  }
+  return true;
+}
+
+/** Books grouped by series position (first-appearance order), and the box sets left out */
+export function seriesSlots<T extends EditionBook>(books: T[]): { slots: EditionSlot<T>[]; boxSets: T[] } {
+  const positions = new Set(books.map((b) => normalizePosition(b.seriesPart)).filter((p): p is string => !!p));
+  const slots: EditionSlot<T>[] = [];
+  const byPosition = new Map<string, EditionSlot<T>>();
+  const boxSets: T[] = [];
+
+  for (const book of books) {
+    const position = normalizePosition(book.seriesPart);
+    if (position) {
+      let slot = byPosition.get(position);
+      if (!slot) {
+        slot = { position, editions: [] };
+        byPosition.set(position, slot);
+        slots.push(slot);
+      }
+      slot.editions.push(book);
+    } else if (isCoveredBoxSet(book.seriesPart, positions)) {
+      boxSets.push(book);
+    } else {
+      slots.push({ editions: [book] });
+    }
+  }
+  return { slots, boxSets };
+}
+
+/** Names -> number of positions with an edition read by that name */
+function positionsByName<T extends EditionBook>(slots: EditionSlot<T>[], include: (book: T) => boolean): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const slot of slots) {
+    const names = new Set(slot.editions.filter(include).flatMap((b) => narratorNames(b.narrator)));
+    names.forEach((name) => counts.set(name, (counts.get(name) ?? 0) + 1));
+  }
+  return counts;
+}
+
+function compareRanks(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+function partNumber(title: string): string | undefined {
+  return title.match(PART_RE)?.[1];
+}
+
+/** One edition per series position (see the header for the ranking) */
+export function oneEditionPerBook<T extends EditionBook>(books: T[], options: EditionOptions<T> = {}): OneEditionResult<T> {
+  const { slots, boxSets } = seriesSlots(books);
+  const held = options.held ?? new Map<string, HeldEdition>();
+  const preferred = narratorNames(options.preferredNarrator);
+  const reads = positionsByName(slots, () => true);
+  const heldReads = positionsByName(slots, (b) => held.has(b.asin));
+  const mostPositions = (names: string[], counts: Map<string, number>) =>
+    names.reduce((max, name) => Math.max(max, counts.get(name) ?? 0), 0);
+
+  const rank = (book: T): number[] => {
+    const names = narratorNames(book.narrator);
+    const heldAs = held.get(book.asin);
+    return [
+      heldAs === 'owned' ? 2 : heldAs === 'requested' ? 1 : 0,
+      narratorMatch(names, preferred),
+      mostPositions(names, heldReads),
+      mostPositions(names, reads),
+      book.durationMinutes ?? -1,
+      options.score?.(book) ?? 0,
+    ];
+  };
+
+  const picks: EditionPick<T>[] = [];
+  const skipped: T[] = [...boxSets];
+
+  for (const slot of slots) {
+    let best = slot.editions[0];
+    let bestRank = rank(best);
+    for (const book of slot.editions.slice(1)) {
+      const bookRank = rank(book);
+      if (compareRanks(bookRank, bestRank) > 0) {
+        best = book;
+        bestRank = bookRank;
+      }
+    }
+
+    // Other parts of the picked production (same narrators, a different part number)
+    const picked = [best];
+    const bestNames = narratorNames(best.narrator);
+    const bestPart = partNumber(best.title);
+    if (bestPart) {
+      const parts = new Set([bestPart]);
+      for (const book of slot.editions) {
+        const part = partNumber(book.title);
+        if (book === best || !part || parts.has(part)) continue;
+        if (narratorMatch(narratorNames(book.narrator), bestNames) === 2) {
+          picked.push(book);
+          parts.add(part);
+        }
+      }
+    }
+
+    picks.push({ slot, books: picked });
+    skipped.push(...slot.editions.filter((book) => !picked.includes(book)));
+  }
+
+  return { picks, skipped };
+}
+
+/**
+ * Narrators to offer for a series: those reading a position that has more than one edition,
+ * most positions first, as Audible lists them. [] when no position has a choice.
+ */
+export function narratorChoices<T extends EditionBook>(books: T[]): string[] {
+  const { slots } = seriesSlots(books);
+  const offered = new Map<string, { label: string; inChoice: boolean; positions: number }>();
+
+  for (const slot of slots) {
+    const hasChoice = slot.editions.length > 1;
+    const seen = new Set<string>();
+    for (const book of slot.editions) {
+      const key = narratorNames(book.narrator).join('|');
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const entry = offered.get(key) ?? { label: book.narrator!.trim(), inChoice: false, positions: 0 };
+      entry.positions++;
+      entry.inChoice ||= hasChoice;
+      offered.set(key, entry);
+    }
+  }
+
+  return [...offered.values()]
+    .filter((entry) => entry.inChoice)
+    .sort((a, b) => b.positions - a.positions || a.label.localeCompare(b.label))
+    .map((entry) => entry.label);
+}
+
+/** Whether a series lists more than one edition of a book (or a box set of listed books) */
+export function hasEditionChoice<T extends EditionBook>(books: T[]): boolean {
+  const { slots, boxSets } = seriesSlots(books);
+  return boxSets.length > 0 || slots.some((slot) => slot.editions.length > 1);
+}

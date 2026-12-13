@@ -58,6 +58,7 @@
 - **Hook factory (createShelfHooks)** → [backend/services/goodreads-sync.md](backend/services/goodreads-sync.md#hook-factory)
 - **Adding a new shelf provider** → [backend/services/goodreads-sync.md](backend/services/goodreads-sync.md#adding-a-new-provider)
 - **Watched authors & series (auto-request, Entire catalog vs New releases only, release cutoff, undated books, targeted check)** → [features/watched-lists.md](features/watched-lists.md)
+- **Watched series: one edition per book (narrator choice, held editions, box sets, parts)** → [features/watched-lists.md](features/watched-lists.md#one-edition-per-book-series)
 
 ## Audible Integration
 - **Web scraping (popular, new releases)** → [integrations/audible.md](integrations/audible.md)

@@ -31,6 +31,7 @@ vi.mock('@/lib/services/works.service', () => ({
   getSiblingAsins: vi.fn(async () => new Map()),
   persistDedupGroups: vi.fn(async () => undefined),
   seedAsin: vi.fn(async () => undefined),
+  collapseByExistingWorks: async (books: unknown[]) => books,
 }));
 
 const X = 'B082BHJMFF';

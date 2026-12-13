@@ -3,8 +3,9 @@
  * Documentation: documentation/features/watched-lists.md
  *
  * Checks watched series and watched authors for new releases.
- * Deduplicates results using the works table, checks against user's library,
+ * Deduplicates results (series: also by the works table), checks against user's library,
  * and auto-creates requests via the shared request-creator service.
+ * A series watch can take one edition per book (watched-series-editions.ts).
  * Follows the same pattern as goodreads-sync.service.ts.
  */
 
@@ -12,8 +13,9 @@ import { prisma } from '@/lib/db';
 import { AudibleAudiobook } from '@/lib/integrations/audible.service';
 import { scrapeSeriesPage } from '@/lib/integrations/audible-series';
 import { createRequestForUser } from '@/lib/services/request-creator.service';
-import { getSiblingAsins } from '@/lib/services/works.service';
+import { collapseByExistingWorks } from '@/lib/services/works.service';
 import { booksForWatch, delay, healDedupeAndPersist, scanAuthorLegs } from '@/lib/services/watched-lists-releases';
+import { getOwnedAsins, seriesBooksForWatch, type SeriesWatch } from '@/lib/services/watched-series-editions';
 import { editionsByCard, isCardOwned, withEditionAsins, type CardEditions } from '@/lib/utils/collapsed-card-editions';
 import { RMABLogger } from '@/lib/utils/logger';
 import { SYNC_USER_SELECT, withoutDeletedUsers } from '@/lib/utils/deleted-user-skip';
@@ -35,6 +37,8 @@ export interface WatchedListsSyncStats {
   skippedExisting: number;
   /** New-releases-only watches: books released before the cutoff, or undated */
   skippedBeforeCutoff: number;
+  /** One-edition-per-book series watches: other editions and box sets not requested */
+  skippedOtherEditions: number;
   errors: number;
 }
 
@@ -65,6 +69,7 @@ export async function processWatchedLists(
     skippedOwned: 0,
     skippedExisting: 0,
     skippedBeforeCutoff: 0,
+    skippedOtherEditions: 0,
     errors: 0,
   };
 
@@ -81,6 +86,7 @@ export async function processWatchedLists(
     skippedOwned: stats.skippedOwned,
     skippedExisting: stats.skippedExisting,
     skippedBeforeCutoff: stats.skippedBeforeCutoff,
+    skippedOtherEditions: stats.skippedOtherEditions,
     errors: stats.errors,
   });
 
@@ -138,7 +144,7 @@ async function processAllWatchedSeries(
 
 async function processSeriesForUsers(
   seriesAsin: string,
-  subscriptions: Array<{ id: string; seriesTitle: string; newReleasesSince?: Date | null; user: { id: string; plexUsername: string } }>,
+  subscriptions: Array<SeriesWatch & { id: string; seriesTitle: string; user: { id: string; plexUsername: string } }>,
   log: ReturnType<typeof RMABLogger.forJob> | ReturnType<typeof RMABLogger.create>,
   stats: WatchedListsSyncStats
 ): Promise<void> {
@@ -184,16 +190,21 @@ async function processSeriesForUsers(
     log.warn(`Series "${title}" has more than ${MAX_BOOKS_PER_SERIES} books; only the first ${MAX_BOOKS_PER_SERIES} in series order are checked, so new-only watches may miss its newest books`);
   }
 
-  // Heal wrongly linked volumes, then deduplicate (dedup groups are persisted fire-and-forget)
+  // Heal wrongly linked volumes, then deduplicate (dedup groups are persisted fire-and-forget),
+  // then collapse cards the works table already knows are one book (as the series page does)
   const deduped = await healDedupeAndPersist(allBooks, { seriesAsin });
+  const books = await collapseByExistingWorks(deduped.books);
+  const editions = editionsByCard(deduped.groups);
 
-  // For each user watching this series, create requests (new-only watches: released since their cutoff)
+  // For each user watching this series, create requests (one edition per book if the watch says so;
+  // new-only watches: released since their cutoff)
   for (const subscription of subscriptions) {
+    const label = `"${title}" for ${subscription.user.plexUsername}`;
     await createRequestsForUser(
       subscription.user.id,
       subscription.user.plexUsername,
-      booksForWatch(deduped.books, subscription, `"${title}" for ${subscription.user.plexUsername}`, stats, log),
-      editionsByCard(deduped.groups),
+      await seriesBooksForWatch(books, editions, subscription.user.id, subscription, label, stats, log),
+      editions,
       log,
       stats
     );
@@ -353,53 +364,4 @@ async function createRequestsForUser(
       });
     }
   }
-}
-
-/**
- * Get the set of ASINs that are already in the library (direct match + sibling expansion).
- */
-async function getOwnedAsins(asins: string[]): Promise<Set<string>> {
-  const owned = new Set<string>();
-
-  // Direct library lookup
-  const libraryItems = await prisma.plexLibrary.findMany({
-    where: { asin: { in: asins } },
-    select: { asin: true },
-  });
-  for (const item of libraryItems) {
-    if (item.asin) owned.add(item.asin);
-  }
-
-  // Sibling expansion via works table
-  try {
-    const siblingMap = await getSiblingAsins(asins);
-    if (siblingMap.size > 0) {
-      const allSiblings = new Set<string>();
-      for (const siblings of siblingMap.values()) {
-        for (const s of siblings) allSiblings.add(s);
-      }
-
-      if (allSiblings.size > 0) {
-        const siblingLibrary = await prisma.plexLibrary.findMany({
-          where: { asin: { in: [...allSiblings] } },
-          select: { asin: true },
-        });
-
-        for (const item of siblingLibrary) {
-          if (item.asin) {
-            // Mark the original ASIN as owned (not the sibling)
-            for (const [originalAsin, siblings] of siblingMap) {
-              if (siblings.includes(item.asin)) {
-                owned.add(originalAsin);
-              }
-            }
-          }
-        }
-      }
-    }
-  } catch {
-    // Works table expansion is best-effort
-  }
-
-  return owned;
 }

@@ -16,6 +16,7 @@ import { useWatchedSeries, useDeleteWatchedSeries, WatchedSeriesItem } from '@/l
 import { useWatchedAuthors, useDeleteWatchedAuthor, WatchedAuthorItem } from '@/lib/hooks/useWatchedAuthors';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { WatchModeControl } from './WatchModeControl';
+import { SeriesEditionControl } from './SeriesEditionControl';
 
 function formatRelativeTime(dateStr: string | null): string {
   if (!dateStr) return 'Never';
@@ -125,6 +126,7 @@ function WatchedSeriesCard({
           Last checked: {formatRelativeTime(item.lastCheckedAt)}
         </p>
         <WatchModeControl kind="series" id={item.id} name={item.seriesTitle} newReleasesOnly={item.newReleasesOnly} newReleasesSince={item.newReleasesSince} />
+        <SeriesEditionControl id={item.id} seriesAsin={item.seriesAsin} name={item.seriesTitle} oneEditionPerBook={item.oneEditionPerBook} preferredNarrator={item.preferredNarrator} />
       </div>
 
       {/* Delete */}

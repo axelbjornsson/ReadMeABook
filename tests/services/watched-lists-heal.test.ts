@@ -58,6 +58,7 @@ const mockGetSiblingAsins = vi.fn(async (asins: string[]) => {
 vi.mock('@/lib/services/works.service', () => ({
   persistDedupGroups: vi.fn(async () => {}),
   getSiblingAsins: (...a: unknown[]) => mockGetSiblingAsins(...(a as [string[]])),
+  collapseByExistingWorks: async (books: unknown[]) => books,
 }));
 
 const mockCreateRequestForUser = vi.fn();

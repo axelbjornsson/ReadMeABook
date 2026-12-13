@@ -255,7 +255,7 @@ Discovery views (search, author books, series detail) collapse duplicate Audible
 - `src/app/api/authors/[asin]/books/route.ts`
 - `src/app/api/series/[asin]/route.ts` (the heal gets the series ASIN, so it fills positions first)
 
-Five dedup call sites persist groups: the three routes above, watched series and watched authors (`watched-lists-releases.ts`). All five heal first. Watched-list jobs run the local pass only (no collapse) — they don't render a view, and the downstream `request-creator.service.ts` already does sibling-aware dedup at request creation time.
+Five dedup call sites persist groups: the three routes above, watched series and watched authors (`watched-lists-releases.ts`). All five heal first. Watched series also run the works-table collapse (as the series page) before the per-watch edition step ([watched-lists.md](../features/watched-lists.md#one-edition-per-book-series)); watched authors run the local pass only.
 
 ## Database-First Approach
 
