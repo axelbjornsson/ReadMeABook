@@ -62,11 +62,14 @@ async function getLibraryBooks(req: AuthenticatedRequest) {
 
     logger.info(`Fetched ${books.length} books from library for user ${userId}`);
 
-    // Get ASINs for books that have them
-    const asins = books.map(b => b.asin).filter((asin): asin is string => !!asin);
+    // ASINs of books that have no library cover: only they fall back to the Audible cache
+    const asins = books
+      .filter(b => !b.cachedLibraryCoverPath)
+      .map(b => b.asin)
+      .filter((asin): asin is string => !!asin);
 
-    // Fetch cached covers from AudibleCache (only for books with ASINs)
-    const cachedCovers = await prisma.audibleCache.findMany({
+    // Fetch cached covers from AudibleCache (skipped when every book has a library cover)
+    const cachedCovers = asins.length === 0 ? [] : await prisma.audibleCache.findMany({
       where: {
         asin: { in: asins },
       },
@@ -84,7 +87,7 @@ async function getLibraryBooks(req: AuthenticatedRequest) {
       }
     });
 
-    logger.info(`Found ${coverMap.size} cached covers out of ${asins.length} books with ASINs`);
+    logger.info(`Found ${coverMap.size} Audible covers for ${asins.length} books without a library cover`);
 
     // Map books with their covers (priority: library cache > Audible cache > null)
     return NextResponse.json({

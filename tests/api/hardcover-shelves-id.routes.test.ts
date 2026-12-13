@@ -147,6 +147,21 @@ describe('PATCH /api/user/hardcover-shelves/[id]', () => {
     expect(payload.error).toBe('Forbidden');
   });
 
+  it('never returns the stored apiToken from PATCH', async () => {
+    prismaMock.hardcoverShelf.findUnique.mockResolvedValueOnce(SHELF);
+    prismaMock.hardcoverShelf.update.mockResolvedValueOnce(SHELF);
+
+    const { PATCH } = await import('@/app/api/user/hardcover-shelves/[id]/route');
+    await PATCH(
+      { json: vi.fn().mockResolvedValue({ listId: SHELF.listId }) } as any,
+      { params: Promise.resolve({ id: 'hc-shelf-1' }) }
+    );
+
+    expect(prismaMock.hardcoverShelf.update).toHaveBeenCalledWith(
+      expect.objectContaining({ omit: { apiToken: true } })
+    );
+  });
+
   it('does not trigger a sync when no fields changed', async () => {
     // listId is the same as existing; no apiToken provided
     prismaMock.hardcoverShelf.findUnique.mockResolvedValueOnce(SHELF);
@@ -184,6 +199,7 @@ describe('PATCH /api/user/hardcover-shelves/[id]', () => {
     expect(payload.success).toBe(true);
     expect(prismaMock.hardcoverShelf.update).toHaveBeenCalledWith({
       where: { id: 'hc-shelf-1' },
+      omit: { apiToken: true },
       data: expect.objectContaining({
         lastSyncAt: null,
         bookCount: null,
@@ -215,6 +231,7 @@ describe('PATCH /api/user/hardcover-shelves/[id]', () => {
     expect(payload.success).toBe(true);
     expect(prismaMock.hardcoverShelf.update).toHaveBeenCalledWith({
       where: { id: 'hc-shelf-1' },
+      omit: { apiToken: true },
       data: expect.objectContaining({ listId: 'status-3', lastSyncAt: null }),
     });
     expect(jobQueueMock.addSyncShelvesJob).toHaveBeenCalledWith(undefined, updated.id, 'hardcover', 0, 'user-1');
@@ -233,6 +250,7 @@ describe('PATCH /api/user/hardcover-shelves/[id]', () => {
     expect(encryptionMock.encrypt).toHaveBeenCalledWith('my-raw-token');
     expect(prismaMock.hardcoverShelf.update).toHaveBeenCalledWith({
       where: { id: 'hc-shelf-1' },
+      omit: { apiToken: true },
       data: expect.objectContaining({ apiToken: 'enc:my-raw-token' }),
     });
   });

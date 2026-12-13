@@ -81,6 +81,28 @@ describe('browse lists Opus and raw AAC files', () => {
   });
 });
 
+describe('browse refuses a symlink that leads outside the allowed roots', () => {
+  it('returns 403 for a link inside the download dir pointing elsewhere', async () => {
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rmab-mi-outside-')));
+    try {
+      fs.mkdirSync(path.join(outside, 'secret-dir'));
+      fs.symlinkSync(outside, path.join(root, 'escape'));
+      const { status } = await browse(path.join(root, 'escape'));
+      expect(status).toBe(403);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('still lists a symlinked folder that stays inside the root', async () => {
+    mkfiles(['01.mp3']);
+    fs.symlinkSync(book, path.join(root, 'alias'));
+    const { status, payload } = await browse(path.join(root, 'alias'));
+    expect(status).toBe(200);
+    expect(payload.audioFiles.map((f: { name: string }) => f.name)).toEqual(['01.mp3']);
+  });
+});
+
 describe('manual import of an Opus-only or AAC-only folder', () => {
   it.each([
     ['Opus', ['01.opus', '02.opus', '03.opus']],

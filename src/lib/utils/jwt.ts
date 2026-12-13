@@ -11,6 +11,8 @@ const logger = RMABLogger.create('JWT');
 
 const ACCESS_TOKEN_EXPIRY = '1h'; // 1 hour
 const REFRESH_TOKEN_EXPIRY = '7d'; // 7 days
+// Tokens are signed with the default HS256; pin it so verify never accepts another algorithm
+const VERIFY_OPTIONS: jwt.VerifyOptions = { algorithms: ['HS256'] };
 
 // When JWT_SECRET / JWT_REFRESH_SECRET are not provided (e.g. installs that bypass the unified
 // container entrypoint), secrets are derived from CONFIG_ENCRYPTION_KEY via HKDF-SHA256.
@@ -135,7 +137,7 @@ export function generateRefreshToken(userId: string): string {
 export function verifyAccessToken(token: string): TokenPayload | null {
   const { access } = getSecrets();
   try {
-    const decoded = jwt.verify(token, access) as TokenPayload;
+    const decoded = jwt.verify(token, access, VERIFY_OPTIONS) as TokenPayload;
     return decoded;
   } catch (error) {
     logger.error('Access token verification failed', { error: error instanceof Error ? error.message : String(error) });
@@ -149,7 +151,7 @@ export function verifyAccessToken(token: string): TokenPayload | null {
 export function verifyRefreshToken(token: string): RefreshTokenPayload | null {
   const { refresh } = getSecrets();
   try {
-    const decoded = jwt.verify(token, refresh) as RefreshTokenPayload;
+    const decoded = jwt.verify(token, refresh, VERIFY_OPTIONS) as RefreshTokenPayload;
     if (decoded.type !== 'refresh') {
       return null;
     }
@@ -183,7 +185,7 @@ export function generateDownloadToken(userId: string, requestId: string): string
 export function verifyDownloadToken(token: string): DownloadTokenPayload | null {
   const { download } = getSecrets();
   try {
-    const decoded = jwt.verify(token, download) as DownloadTokenPayload;
+    const decoded = jwt.verify(token, download, VERIFY_OPTIONS) as DownloadTokenPayload;
     if (decoded.type !== 'download') return null;
     return decoded;
   } catch {

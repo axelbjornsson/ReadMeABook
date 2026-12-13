@@ -379,6 +379,28 @@ describe('Plex auth routes', () => {
     expect(payload.error).toBe('InvalidPIN');
   });
 
+  it('pauses PIN guessing for a profile after 10 wrong PINs in one sign-in', async () => {
+    authTokenCacheMock.get.mockReturnValue('cached-token');
+    plexServiceMock.getHomeUsers.mockResolvedValue([{ id: 'home-7', uuid: 'uuid7' }]);
+    plexServiceMock.switchHomeUser.mockRejectedValue(new Error('Invalid PIN'));
+
+    const { POST } = await import('@/app/api/auth/plex/switch-profile/route');
+    const attempt = async (pin: string) => {
+      const request = makeRequest('http://localhost/api/auth/plex/switch-profile');
+      request.json.mockResolvedValue({ userId: 'home-7', pin, pinId: 'pin-guess-1' });
+      return POST(request as any);
+    };
+
+    for (let i = 0; i < 10; i++) {
+      expect((await attempt(String(i).padStart(4, '0'))).status).toBe(401);
+    }
+    const refused = await attempt('0010');
+
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).error).toBe('TooManyAttempts');
+    expect(plexServiceMock.switchHomeUser).toHaveBeenCalledTimes(10);
+  });
+
   it('switches Plex profile using the Plex Home user entry for identity', async () => {
     authTokenCacheMock.get.mockReturnValue('cached-token');
     plexServiceMock.getHomeUsers.mockResolvedValue([

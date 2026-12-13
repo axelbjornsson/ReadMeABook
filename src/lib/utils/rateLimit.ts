@@ -31,6 +31,7 @@ export const RATE_LIMITS = {
   'api-token-create': { limit: 10, windowMs: MINUTE_MS, maxEntries: 10_000 },
   'api-token-revoke': { limit: 20, windowMs: MINUTE_MS, maxEntries: 10_000 },
   'password-change': { limit: 10, windowMs: 15 * MINUTE_MS, maxEntries: 10_000 },
+  'plex-profile-pin': { limit: 10, windowMs: 15 * MINUTE_MS, maxEntries: 10_000 },
 } as const;
 
 export type RateLimitNamespace = keyof typeof RATE_LIMITS;

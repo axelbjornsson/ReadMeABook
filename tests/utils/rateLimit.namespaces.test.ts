@@ -41,6 +41,7 @@ describe('rate limiter namespaces', () => {
       'api-token-create': { limit: 10, windowMs: 60_000, maxEntries: 10_000 },
       'api-token-revoke': { limit: 20, windowMs: 60_000, maxEntries: 10_000 },
       'password-change': { limit: 10, windowMs: 900_000, maxEntries: 10_000 },
+      'plex-profile-pin': { limit: 10, windowMs: 900_000, maxEntries: 10_000 },
     });
   });
 

@@ -39,6 +39,7 @@ Comprehensive overview of system metrics, active requests, download monitoring, 
 - `title`/`author` requested, `displayTitle`/`displayAuthor` shown, `libraryAsin` effective: as the list above (#325a)
 - Limited to 50 entries, no filtering
 - No download fields (no `torrentUrl`); the response goes out through `stripProwlarrKeyFromResults()`: no indexer key
+- `GET /api/admin/requests` (paginated list) and `GET /api/admin/requests/pending-approval` also go out through `stripProwlarrKeyFromResults()` (`torrentUrl`, `errorMessage`, `selectedTorrent`); the list runs `count` and `findMany` in parallel; a non-numeric `page` is page 1
 
 **GET /api/admin/requests/pending-approval**
 - Requests with status 'awaiting_approval', includes audiobook + user details

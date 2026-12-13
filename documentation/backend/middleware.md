@@ -15,8 +15,9 @@ Edge runtime middleware intercepts all non-API requests to gate access until the
   - Setup complete → `/` when user visits `/setup`
 - Fetch origin priority:
   1. `SETUP_CHECK_BASE_URL` env (optional override, e.g. `http://rmab-internal:3030`)
-  2. Incoming request origin (`request.nextUrl.origin`)
-  3. Loopback fallback `http://127.0.0.1:${PORT|3030}`
+  2. Loopback `http://127.0.0.1:${PORT|3030}`
+  3. Incoming request origin (`request.nextUrl.origin`, from the client's Host header; last resort)
+- Completion cache: once a check returns `setupComplete: true`, the isolate skips the fetch for later requests (setup completion is one-way); `/setup` still redirects to `/`. `resetSetupStatusCache()` clears it (tests)
 - On repeated failures the middleware logs once per request but allows traffic to avoid blocking users
 
 ## API/Interfaces

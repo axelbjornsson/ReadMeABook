@@ -285,6 +285,42 @@ describe('Admin requests routes', () => {
     );
   });
 
+  it('falls back to page 1 for a non-numeric page instead of a NaN skip', async () => {
+    prismaMock.request.count.mockResolvedValueOnce(0);
+    prismaMock.request.findMany.mockResolvedValueOnce([]);
+
+    const { GET } = await import('@/app/api/admin/requests/route');
+    const response = await GET(listRequest('?page=abc'));
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.page).toBe(1);
+    expect(prismaMock.request.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 0 }));
+  });
+
+  it('removes the Prowlarr key from torrentUrl and errorMessage in the request list', async () => {
+    const keyed = 'http://prowlarr:9696/1/download?apikey=test-prowlarr-key&link=abc';
+    prismaMock.request.count.mockResolvedValueOnce(1);
+    prismaMock.request.findMany.mockResolvedValueOnce([
+      {
+        id: 'req-k',
+        status: 'failed',
+        createdAt: new Date(),
+        completedAt: null,
+        errorMessage: `Download failed: ${keyed}`,
+        audiobook: { id: 'ab-1', title: 'Title', author: 'Author' },
+        user: { id: 'u-1', plexUsername: 'user' },
+        downloadHistory: [{ torrentUrl: keyed }],
+      },
+    ]);
+
+    const { GET } = await import('@/app/api/admin/requests/route');
+    const payload = await (await GET(listRequest(''))).json();
+
+    expect(JSON.stringify(payload)).not.toContain('test-prowlarr-key');
+    expect(payload.requests[0].torrentUrl).toContain('http://prowlarr:9696/1/download');
+  });
+
   it('sorts requests by different fields', async () => {
     prismaMock.request.count.mockResolvedValueOnce(1);
     prismaMock.request.findMany.mockResolvedValueOnce([]);
@@ -411,6 +447,23 @@ describe('Admin requests routes', () => {
 
     expect(payload.success).toBe(true);
     expect(payload.count).toBe(1);
+  });
+
+  it('removes the Prowlarr key from the selected release of pending approval requests', async () => {
+    prismaMock.request.findMany.mockResolvedValueOnce([
+      {
+        id: 'req-11',
+        status: 'awaiting_approval',
+        createdAt: new Date(),
+        selectedTorrent: { title: 'Book', downloadUrl: 'http://prowlarr:9696/1/download?apikey=test-prowlarr-key&link=z' },
+      },
+    ]);
+
+    const { GET } = await import('@/app/api/admin/requests/pending-approval/route');
+    const payload = await (await GET({} as any)).json();
+
+    expect(JSON.stringify(payload)).not.toContain('test-prowlarr-key');
+    expect(payload.requests[0].selectedTorrent.title).toBe('Book');
   });
 
   it('returns 500 when pending approval fetch fails', async () => {

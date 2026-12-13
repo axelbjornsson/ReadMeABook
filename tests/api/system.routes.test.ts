@@ -39,6 +39,16 @@ describe('System routes', () => {
     expect(payload.status).toBe('unhealthy');
   });
 
+  it('does not return the database error message from the public health check', async () => {
+    prismaMock.$queryRaw.mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.0.0.5:5432 user=rmab'));
+    const { GET } = await import('@/app/api/health/route');
+
+    const payload = await (await GET()).json();
+
+    expect(JSON.stringify(payload)).not.toContain('10.0.0.5');
+    expect(payload.error).toBe('Database unavailable');
+  });
+
   it('returns version info from environment', async () => {
     process.env.APP_VERSION = '1.0.0';
     process.env.GIT_COMMIT = 'abcdef123456';

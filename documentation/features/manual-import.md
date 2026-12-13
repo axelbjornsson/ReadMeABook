@@ -42,7 +42,7 @@ Allow admins to manually import audiobook files from the server filesystem into 
 - [ ] Error: show error toast, stay on confirm screen
 
 ### AC-4: Filesystem Browse API
-- [ ] `GET /api/admin/filesystem/browse?path=...` — admin-only endpoint
+- [ ] `GET /api/admin/filesystem/browse?path=...` — admin-only endpoint (path checked against the allowed roots before and after `realpath`, so a symlink can't list folders outside them: 403)
 - [ ] Returns directory listing: `{ entries: [{ name, type, audioFileCount, subfolderCount, totalSize }] }`
 - [ ] If no `path` param, returns root directories (download_dir, media_dir from config)
 - [x] `type=ebook` (ebook import): `{ path, entries, ebookFiles: [{ name, size }] }`, the ebook files directly in the folder (`EBOOK_EXTENSIONS`), no disc folders; unknown `type` → 400

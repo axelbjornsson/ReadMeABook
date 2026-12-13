@@ -12,6 +12,7 @@ import { prisma } from '@/lib/db';
 import { RMABLogger } from '@/lib/utils/logger';
 import { canSignInAsPlexIdentity } from '@/lib/services/auth/plex-identity';
 import { readJsonBody, AUTH_JSON_BODY_LIMIT_BYTES } from '@/lib/utils/request-body';
+import { formatRetryAfter, refund, reserve } from '@/lib/utils/rateLimit';
 
 const logger = RMABLogger.create('API.PlexSwitchProfile');
 
@@ -86,6 +87,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(PROFILE_REFUSED, { status: 403 });
     }
 
+    // Plex Home PINs are 4 digits: 10 PIN tries per profile per sign-in (pinId), refunded on success
+    const pinAttempt = pin
+      ? reserve([{ namespace: 'plex-profile-pin', key: `${pinId}:${homeUser.id}` }])
+      : null;
+    if (pinAttempt && !pinAttempt.ok) {
+      if (pinAttempt.refusal.firstRefusal) {
+        logger.warn('Plex profile PIN attempts paused', { homeUserId: String(homeUser.id) });
+      }
+      const { retryAfterSeconds } = pinAttempt.refusal;
+      return NextResponse.json(
+        {
+          error: 'TooManyAttempts',
+          message: `Too many PIN attempts. Try again in ${formatRetryAfter(retryAfterSeconds)}.`,
+        },
+        { status: 429, headers: { 'Retry-After': String(retryAfterSeconds) } }
+      );
+    }
+
     // Switch to selected profile
     let profileToken: string;
     try {
@@ -94,6 +113,7 @@ export async function POST(request: NextRequest) {
         throw new Error('Failed to get profile token');
       }
       profileToken = token;
+      if (pinAttempt?.ok) refund(pinAttempt.reservations);
     } catch (error: any) {
       if (error.message === 'Invalid PIN') {
         return NextResponse.json(

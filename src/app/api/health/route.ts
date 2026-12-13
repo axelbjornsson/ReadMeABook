@@ -26,7 +26,8 @@ export async function GET() {
         status: 'unhealthy',
         timestamp: new Date().toISOString(),
         database: 'disconnected',
-        error: error instanceof Error ? error.message : 'Unknown error',
+        // Unauthenticated endpoint: the detail (DB host, driver message) goes to the log only
+        error: 'Database unavailable',
       },
       { status: 503 }
     );

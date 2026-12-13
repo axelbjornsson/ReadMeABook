@@ -16,6 +16,10 @@ const deleteRequestMock = vi.hoisted(() => vi.fn());
 const authRequest = { user: { id: 'admin-1', role: 'admin' } };
 
 vi.mock('@/lib/db', () => ({ prisma: prismaMock }));
+// Prowlarr key stripping on the admin request lists reads the configured key
+vi.mock('@/lib/integrations/prowlarr-connection', () => ({
+  getProwlarrConnection: async () => ({ baseUrl: 'http://prowlarr:9696', apiKey: 'test-prowlarr-key' }),
+}));
 vi.mock('@/lib/middleware/auth', () => ({
   requireAuth: (_req: unknown, handler: (r: unknown) => unknown) => handler(authRequest),
   requireAdmin: (_req: unknown, handler: () => unknown) => handler(),

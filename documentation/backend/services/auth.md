@@ -159,6 +159,7 @@ Handles authentication and authorization: Multiple auth providers (Plex OAuth, O
 | `register-address` | client address key | 5 / 1 h | 10,000 |
 | `token-login` | client address key | 10 / 15 min | 10,000 |
 | `password-change` | user id | 10 / 15 min | 10,000 |
+| `plex-profile-pin` | `{pinId}:{homeUserId}` | 10 / 15 min | 10,000 |
 | `api-token-create` / `api-token-revoke` | user id | 10 / 20 per min | 10,000 |
 
 - Store: in memory, one per process (`processSingleton('rate-limit-store')`), fixed windows (up to 2x a limit across a window edge). **A restart clears every counter.** `reserve()` is all or nothing: the same bucket twice takes two slots, it never drops a bucket of the same request, and it makes room only after every bucket passed. A full namespace drops an expired entry or one under half its limit; never one at or past half. With nothing to drop, new keys are refused (429) and `warn Rate-limit store full; new keys refused {namespace}` logs once a minute. The counts of the last `maxEntries` dropped entries are kept per namespace; a dropped key that comes back within its window resumes its count, and a refund reaches a kept count too. The kept counts are bounded: each namespace remembers at most `maxEntries` dropped keys (10,000 for the account and address tables, 2,000 for known browsers), each only until its window ends, and pushing one out takes `maxEntries` later drops in that namespace, each made for a new key's attempt
@@ -411,6 +412,8 @@ oidc.admin_claim_value       = 'readmeabook-admin'
 - **OIDC PKCE**: All OIDC flows use PKCE (Proof Key for Code Exchange) for enhanced security
 
 ## Fixed Issues
+- **Plex Home PIN guessing:** `POST /api/auth/plex/switch-profile` with a `pin` reserves a `plex-profile-pin` slot per sign-in (`pinId`) and profile, refunded on success; over the limit: 429 `{error:'TooManyAttempts'}` + `Retry-After`.
+- **JWT algorithm pinned:** `verifyAccessToken`/`verifyRefreshToken`/download-token verify pass `{ algorithms: ['HS256'] }` (tokens are signed with the HS256 default).
 
 - **OIDC accounts:** OIDC sign-in is kept to OIDC accounts.
 - **Plex profile identity:** profile sign-in takes the profile's identity from Plex and requires a profile from the account's Home list.

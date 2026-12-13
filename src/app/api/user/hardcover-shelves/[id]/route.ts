@@ -157,9 +157,11 @@ export async function PATCH(
         updateData.coverUrls = null;
       }
 
+      // The stored (encrypted) API token never goes back to the browser, same as GET/POST
       const updated = await prisma.hardcoverShelf.update({
         where: { id },
         data: updateData,
+        omit: { apiToken: true },
       });
 
       if (needsResync) {

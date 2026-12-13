@@ -8,6 +8,7 @@ import { requireAuth, requireAdmin, AuthenticatedRequest } from '@/lib/middlewar
 import { prisma } from '@/lib/db';
 import { RMABLogger } from '@/lib/utils/logger';
 import { hidePlacementRecord } from '@/lib/services/request-detail-query';
+import { stripProwlarrKeyFromResults } from '@/lib/services/download-selection-guard';
 
 const logger = RMABLogger.create('API.Admin.Requests.PendingApproval');
 
@@ -40,7 +41,8 @@ export async function GET(request: NextRequest) {
 
         return NextResponse.json({
           success: true,
-          requests: requests.map((r) => hidePlacementRecord(r)),
+          // selectedTorrent (the admin-picked release) can carry the Prowlarr download URL with its apikey
+          requests: await stripProwlarrKeyFromResults(requests.map((r) => hidePlacementRecord(r))),
           count: requests.length,
         });
       } catch (error) {

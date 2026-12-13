@@ -115,6 +115,21 @@ export async function GET(request: NextRequest) {
           );
         }
 
+        // Re-check after resolving symlinks, so a link inside an allowed root can't list
+        // directories outside it (roots are resolved too: they may themselves be links)
+        const realOrSelf = (p: string) => fs.realpath(p).then((r) => r.replace(/\\/g, '/'), () => p);
+        const [realPath, realRoots] = await Promise.all([
+          realOrSelf(normalizedPath),
+          Promise.all(allowedRoots.map(realOrSelf)),
+        ]);
+        if (!isPathAllowed(realPath, realRoots)) {
+          logger.warn(`Access denied: ${normalizedPath} resolves outside allowed directories`);
+          return NextResponse.json(
+            { error: 'Access denied: path outside allowed directories' },
+            { status: 403 }
+          );
+        }
+
         // Read directory entries
         const dirEntries = await fs.readdir(normalizedPath, { withFileTypes: true });
 

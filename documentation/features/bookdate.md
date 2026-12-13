@@ -87,7 +87,7 @@ Personalized audiobook discovery using OpenAI/Claude APIs. Admin configures AI p
 - PUT `/api/bookdate/preferences` - Update user's preferences (All authenticated)
   - Accepts `libraryScope` ('full' | 'rated' | 'favorites'), `favoriteBookIds` (array, max 25), `customPrompt` (max 1000 chars), and `onboardingComplete` (boolean)
   - Validates favorites scope requires at least 1 book selected
-- GET `/api/bookdate/library` - Get user's full library for book picker modal (All authenticated)
+- GET `/api/bookdate/library` - Get user's full library for book picker modal (All authenticated) — cover: library cache, else AudibleCache `coverArtUrl` (looked up only for books without a library cover)
   - Returns books with id, title, author, coverUrl
   - **Cover priority:** Library cached cover → Audible cache → null (see library-thumbnail-cache.md)
 

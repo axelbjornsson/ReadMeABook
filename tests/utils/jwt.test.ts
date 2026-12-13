@@ -90,6 +90,13 @@ describe('JWT utilities', () => {
     expect(verifyRefreshToken(invalid)).toBeNull();
   });
 
+  it('refuses an access token signed with another HMAC algorithm (only HS256 is accepted)', async () => {
+    const { verifyAccessToken } = await loadJwt();
+    const hs512 = jwt.sign(makePayload('user-5'), ENV_ACCESS_SECRET, { algorithm: 'HS512', expiresIn: '1h' });
+
+    expect(verifyAccessToken(hs512)).toBeNull();
+  });
+
   it('decodes tokens without verification', async () => {
     const { generateAccessToken, decodeToken } = await loadJwt();
     const decoded = decodeToken(generateAccessToken(makePayload('user-4', 'user'))) as { sub?: string } | null;

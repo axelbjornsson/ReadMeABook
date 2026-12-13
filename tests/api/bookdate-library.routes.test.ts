@@ -59,6 +59,37 @@ describe('BookDate library route', () => {
     expect(payload.error).toMatch(/Plex library ID/i);
   });
 
+  it('looks up Audible covers only for books without a library cover', async () => {
+    configMock.getBackendMode.mockResolvedValue('plex');
+    configMock.getPlexConfig.mockResolvedValue({ libraryId: 'lib-1' });
+    prismaMock.plexLibrary.findMany.mockResolvedValue([
+      { id: 'b1', title: 'T1', author: 'A', asin: 'ASIN1', cachedLibraryCoverPath: '/cache/library/c1.jpg' },
+      { id: 'b2', title: 'T2', author: 'A', asin: 'ASIN2', cachedLibraryCoverPath: null },
+    ]);
+    prismaMock.audibleCache.findMany.mockResolvedValue([]);
+
+    const { GET } = await import('@/app/api/bookdate/library/route');
+    await GET({} as any);
+
+    expect(prismaMock.audibleCache.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { asin: { in: ['ASIN2'] } } })
+    );
+  });
+
+  it('skips the Audible cover query when every book has a library cover', async () => {
+    configMock.getBackendMode.mockResolvedValue('plex');
+    configMock.getPlexConfig.mockResolvedValue({ libraryId: 'lib-1' });
+    prismaMock.plexLibrary.findMany.mockResolvedValue([
+      { id: 'b1', title: 'T1', author: 'A', asin: 'ASIN1', cachedLibraryCoverPath: '/cache/library/c1.jpg' },
+    ]);
+
+    const { GET } = await import('@/app/api/bookdate/library/route');
+    const response = await GET({} as any);
+
+    expect(response.status).toBe(200);
+    expect(prismaMock.audibleCache.findMany).not.toHaveBeenCalled();
+  });
+
   it('returns books with cover priority (library cache > audible cache > null)', async () => {
     configMock.getBackendMode.mockResolvedValue('plex');
     configMock.getPlexConfig.mockResolvedValue({ libraryId: 'lib-1' });

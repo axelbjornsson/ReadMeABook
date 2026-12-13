@@ -13,6 +13,15 @@ import { NextRequest, NextResponse } from 'next/server';
  * We check setup status via a lightweight API call instead of Prisma
  * since middleware runs in Edge Runtime which doesn't support Node.js APIs
  */
+// Setup completion is one-way (nothing ever sets setup_completed back to false), so once a
+// check says complete this isolate stops asking; only /setup itself still needs the redirect.
+let setupKnownComplete = false;
+
+/** Test hook: forget the cached completion. */
+export function resetSetupStatusCache(): void {
+  setupKnownComplete = false;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -26,12 +35,20 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  if (setupKnownComplete) {
+    return pathname === '/setup'
+      ? NextResponse.redirect(new URL('/', request.url))
+      : NextResponse.next();
+  }
+
   // Check setup status via API endpoint
   const requestUrl = request.url;
   const internalBaseUrl = process.env.SETUP_CHECK_BASE_URL?.trim();
   const defaultPort = process.env.PORT || '3030';
   const fallbackOrigin = `http://127.0.0.1:${defaultPort}`;
-  const candidateOrigins = [internalBaseUrl, request.nextUrl.origin, fallbackOrigin]
+  // Loopback before the request's own origin: that origin comes from the client's Host header,
+  // so it is only a last resort for setups where the server isn't reachable on loopback
+  const candidateOrigins = [internalBaseUrl, fallbackOrigin, request.nextUrl.origin]
     .filter((origin, index, list): origin is string => Boolean(origin) && list.indexOf(origin) === index);
 
   let lastError: unknown = null;
@@ -49,6 +66,7 @@ export async function middleware(request: NextRequest) {
 
       if (response.ok) {
         const { setupComplete } = await response.json();
+        if (setupComplete === true) setupKnownComplete = true;
 
         if (!setupComplete && pathname !== '/setup') {
           // Setup not complete - redirect to /setup
