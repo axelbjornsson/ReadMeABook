@@ -555,7 +555,8 @@ describe('LoginPage', () => {
     });
 
     expect(localStorage.getItem('accessToken')).toBe('cookie-access');
-    expect(localStorage.getItem('refreshToken')).toBe('cookie-refresh');
+    // The real refreshToken cookie is HttpOnly; it stays there and the refresh route reads it
+    expect(localStorage.getItem('refreshToken')).toBeNull();
   });
 
   it('shows an error when cookie auth payload is invalid', async () => {

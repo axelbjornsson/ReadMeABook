@@ -203,9 +203,9 @@ describe('Plex auth routes', () => {
     const html = await response.text();
 
     expect(response.headers.get('content-type')).toContain('text/html');
-    // Token is now stored server-side, not in sessionStorage
-    expect(html).toContain('token is stored server-side');
-    expect(html).toContain('https://example.com/auth/select-profile?pinId=3');
+    // Same-origin relative redirect: Host / X-Forwarded-Proto are not echoed into the page
+    expect(html).toContain('window.location.href = "/auth/select-profile?pinId=3"');
+    expect(html).not.toContain('example.com');
     expect(authTokenCacheMock.set).toHaveBeenCalledWith('3', 'token');
   });
 
@@ -276,6 +276,51 @@ describe('Plex auth routes', () => {
     expect(response.cookies.get('accessToken')?.value).toBe('access-token');
     expect(response.cookies.get('refreshToken')?.value).toBe('refresh-token');
     expect(html).toContain('#authData=');
+  });
+
+  it('rejects a non-numeric pinId before contacting Plex', async () => {
+    const { GET } = await import('@/app/api/auth/plex/callback/route');
+    const response = await GET(
+      makeRequest("http://localhost/api/auth/plex/callback?pinId=3';alert(1)//", { accept: 'text/html' }) as any
+    );
+
+    expect(response.status).toBe(400);
+    expect(plexServiceMock.checkPin).not.toHaveBeenCalled();
+  });
+
+  it('keeps the redirect script intact for a username with an apostrophe or script tag', async () => {
+    plexServiceMock.checkPin.mockResolvedValue('token');
+    plexServiceMock.getUserInfo.mockResolvedValue({ id: 'plex-1', username: "o'brien</script>", email: "o'brien@example.com" });
+    configServiceMock.getPlexConfig.mockResolvedValue({
+      serverUrl: 'http://plex',
+      authToken: 'token',
+      machineIdentifier: 'machine',
+    });
+    plexServiceMock.verifyServerAccess.mockResolvedValue(true);
+    plexServiceMock.getHomeUsers.mockResolvedValue([]);
+    prismaMock.user.count.mockResolvedValue(1);
+    prismaMock.user.upsert.mockResolvedValue({
+      id: 'user-1',
+      plexId: 'plex-1',
+      plexUsername: "o'brien</script>",
+      plexEmail: "o'brien@example.com",
+      role: 'user',
+      avatarUrl: null,
+    });
+
+    const { GET } = await import('@/app/api/auth/plex/callback/route');
+    const response = await GET(
+      makeRequest('http://localhost/api/auth/plex/callback?pinId=4', { accept: 'text/html' }) as any
+    );
+    const html = await response.text();
+
+    expect(html.match(/<\/script>/g)).toHaveLength(1);
+    const literal = html.match(/window\.location\.href = ("[^"]*")/)?.[1];
+    expect(literal).toBeDefined();
+    const target = JSON.parse(literal as string) as string;
+    expect(target.startsWith('/login?auth=success#authData=')).toBe(true);
+    const authData = JSON.parse(decodeURIComponent(target.split('#authData=')[1]));
+    expect(authData.user.username).toBe("o'brien</script>");
   });
 
   it('returns Plex home users when pinId is provided', async () => {

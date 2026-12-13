@@ -21,7 +21,9 @@ export async function POST(request: NextRequest) {
     const bodyResult = await readJsonBody(request, { maxBytes: AUTH_JSON_BODY_LIMIT_BYTES });
     if (!bodyResult.ok) return bodyResult.response;
     const body = bodyResult.data;
-    const { refreshToken } = body;
+    // Mobile sign-ins that lose the URL hash only have the HttpOnly cookie, which page
+    // script can't read: fall back to it when the body carries no token
+    const refreshToken = body?.refreshToken || request.cookies?.get('refreshToken')?.value;
 
     if (!refreshToken) {
       return NextResponse.json(

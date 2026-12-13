@@ -92,6 +92,26 @@ describe('OIDC auth routes', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/html');
   });
+
+  it('keeps the redirect script intact when the username or email has an apostrophe', async () => {
+    authProviderMock.handleCallback.mockResolvedValue({
+      success: true,
+      tokens: { accessToken: 'access', refreshToken: 'refresh' },
+      user: { id: 'u1', username: "d'arcy", email: "d'arcy@example.com", avatarUrl: null, isAdmin: false },
+      isFirstLogin: false,
+    });
+
+    const { GET } = await import('@/app/api/auth/oidc/callback/route');
+    const response = await GET(makeRequest('http://app/api/auth/oidc/callback?code=abc&state=def') as any);
+    const html = await response.text();
+
+    const literal = html.match(/window\.location\.href = ("[^"]*")/)?.[1];
+    expect(literal).toBeDefined();
+    const target = JSON.parse(literal as string) as string;
+    const authData = JSON.parse(decodeURIComponent(target.split('#authData=')[1]));
+    expect(authData.user.username).toBe("d'arcy");
+    expect(authData.user.email).toBe("d'arcy@example.com");
+  });
 });
 
 

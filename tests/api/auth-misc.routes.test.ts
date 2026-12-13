@@ -56,6 +56,18 @@ describe('Auth misc routes', () => {
     expect(payload.success).toBe(true);
   });
 
+  it('expires the auth cookies on logout, including the HttpOnly refresh token', async () => {
+    const { POST } = await import('@/app/api/auth/logout/route');
+
+    const response = await POST();
+    const setCookie = response.headers.getSetCookie().join('\n');
+
+    for (const name of ['accessToken', 'refreshToken', 'userData']) {
+      expect(setCookie).toMatch(new RegExp(`${name}=;[^\n]*Max-Age=0`));
+    }
+    expect(setCookie).toMatch(/refreshToken=;[^\n]*HttpOnly/);
+  });
+
   it('returns current user details with local admin flag', async () => {
     prismaMock.user.findUnique.mockResolvedValue({
       id: 'user-1',
@@ -94,6 +106,26 @@ describe('Auth misc routes', () => {
 
     expect(response.status).toBe(200);
     expect(payload.accessToken).toBe('access-token');
+  });
+
+  it('falls back to the HttpOnly refreshToken cookie when the body has no token', async () => {
+    verifyRefreshTokenMock.mockReturnValue({ sub: 'user-1' });
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      plexId: 'plex-1',
+      plexUsername: 'user',
+      role: 'user',
+    });
+    generateAccessTokenMock.mockReturnValue('access-token');
+
+    const { POST } = await import('@/app/api/auth/refresh/route');
+    const response = await POST({
+      json: vi.fn().mockResolvedValue({}),
+      cookies: { get: (name: string) => (name === 'refreshToken' ? { value: 'cookie-refresh' } : undefined) },
+    } as any);
+
+    expect(response.status).toBe(200);
+    expect(verifyRefreshTokenMock).toHaveBeenCalledWith('cookie-refresh');
   });
 
   it('returns 400 when refresh token is missing', async () => {

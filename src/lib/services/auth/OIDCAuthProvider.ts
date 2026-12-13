@@ -33,6 +33,8 @@ interface OIDCFlowState {
 
 const flowStateCache = new Map<string, OIDCFlowState>();
 const FLOW_STATE_TTL = 10 * 60 * 1000; // 10 minutes
+// Login starts are unauthenticated; cap pending states so a flood can't grow memory unbounded
+const MAX_FLOW_STATES = 1000;
 
 export class OIDCAuthProvider implements IAuthProvider {
   type: 'oidc' = 'oidc';
@@ -90,7 +92,12 @@ export class OIDCAuthProvider implements IAuthProvider {
       const codeVerifier = generators.codeVerifier();
       const codeChallenge = generators.codeChallenge(codeVerifier);
 
-      // Store state in memory cache
+      // Store state in memory cache, evicting the oldest pending login when full (Map keeps insertion order)
+      while (flowStateCache.size >= MAX_FLOW_STATES) {
+        const oldest = flowStateCache.keys().next().value;
+        if (oldest === undefined) break;
+        flowStateCache.delete(oldest);
+      }
       flowStateCache.set(state, {
         state,
         nonce,
@@ -155,6 +162,14 @@ export class OIDCAuthProvider implements IAuthProvider {
 
       // Clean up state after retrieval
       flowStateCache.delete(state);
+
+      // Cleanup only runs when a login starts, so an old state can still be in the cache
+      if (Date.now() - flowState.timestamp > FLOW_STATE_TTL) {
+        return {
+          success: false,
+          error: 'Invalid or expired state parameter',
+        };
+      }
 
       const client = await this.getClient();
       const redirectUri = await this.getRedirectUri();

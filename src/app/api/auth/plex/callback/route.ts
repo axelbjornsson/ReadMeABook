@@ -12,6 +12,7 @@ import { generateAccessToken, generateRefreshToken } from '@/lib/utils/jwt';
 import { prisma } from '@/lib/db';
 import { RMABLogger } from '@/lib/utils/logger';
 import { canSignInAsPlexIdentity } from '@/lib/services/auth/plex-identity';
+import { buildScriptRedirectPage } from '@/lib/utils/redirect-html';
 
 const logger = RMABLogger.create('API.PlexCallback');
 
@@ -29,6 +30,17 @@ export async function GET(request: NextRequest) {
         {
           error: 'ValidationError',
           message: 'Missing pinId parameter',
+        },
+        { status: 400 }
+      );
+    }
+
+    // Plex PIN ids are numeric; anything else is never echoed back into the redirect page
+    if (!/^\d{1,20}$/.test(pinId)) {
+      return NextResponse.json(
+        {
+          error: 'ValidationError',
+          message: 'Invalid pinId parameter',
         },
         { status: 400 }
       );
@@ -162,32 +174,17 @@ export async function GET(request: NextRequest) {
       const isBrowserRequest = accept.includes('text/html');
 
       if (isBrowserRequest) {
-        // For browser requests (mobile), construct redirect URL
+        // For browser requests (mobile), redirect to profile selection on this same origin.
         // Token is stored server-side, only pinId is passed to client
-        const host = request.headers.get('host') || 'localhost:3030';
-        const protocol = request.headers.get('x-forwarded-proto') ||
-                        (process.env.NODE_ENV === 'production' ? 'https' : 'http');
-        const selectProfileUrl = `${protocol}://${host}/auth/select-profile?pinId=${pinId}`;
+        const selectProfileUrl = `/auth/select-profile?pinId=${pinId}`;
 
         logger.debug('Redirecting to profile selection', { selectProfileUrl });
 
-        // Return HTML page that redirects to profile selection
-        // Note: Token is NOT included - it's stored server-side for security
-        const html = `
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <title>Select Profile</title>
-            </head>
-            <body>
-              <p>Loading profiles...</p>
-              <script>
-                // Redirect to profile selection (token is stored server-side)
-                window.location.href = '${selectProfileUrl}';
-              </script>
-            </body>
-          </html>
-        `;
+        const html = buildScriptRedirectPage({
+          title: 'Select Profile',
+          message: 'Loading profiles...',
+          url: selectProfileUrl,
+        });
 
         return new NextResponse(html, {
           status: 200,
@@ -268,11 +265,9 @@ export async function GET(request: NextRequest) {
 
     // For browser requests (mobile), set cookies and redirect to login page
     if (isBrowserRequest) {
-      // Construct the redirect URL from headers (not request.url which may be 0.0.0.0)
-      const host = request.headers.get('host') || 'localhost:3030';
-      const protocol = request.headers.get('x-forwarded-proto') ||
-                      (process.env.NODE_ENV === 'production' ? 'https' : 'http');
-      const redirectUrl = `${protocol}://${host}/login?auth=success`;
+      // Same-origin relative redirect: the page is served from this app, so no Host or
+      // X-Forwarded-Proto header is needed (or trusted) to build it
+      const redirectUrl = '/login?auth=success';
 
       logger.debug('Setting cookies for mobile auth');
       logger.debug('Redirect URL', { redirectUrl });
@@ -306,24 +301,13 @@ export async function GET(request: NextRequest) {
       // Return HTML page with cookies set and JavaScript redirect with hash
       // This ensures cookies are properly set before redirecting
       // The hash also provides a fallback for mobile browsers that block cookies on redirects
-      const html = `
-        <!DOCTYPE html>
-        <html>
-          <head>
-            <title>Login Successful</title>
-          </head>
-          <body>
-            <p>Login successful. Redirecting...</p>
-            <script>
-              // Use JavaScript redirect with hash parameter for mobile compatibility
-              // Hash params aren't sent to server, so tokens stay client-side
-              setTimeout(() => {
-                window.location.href = '${redirectUrl}#authData=${authDataEncoded}';
-              }, 100);
-            </script>
-          </body>
-        </html>
-      `;
+      // (hash params aren't sent to the server, so tokens stay client-side)
+      const html = buildScriptRedirectPage({
+        title: 'Login Successful',
+        message: 'Login successful. Redirecting...',
+        url: `${redirectUrl}#authData=${authDataEncoded}`,
+        delayMs: 100,
+      });
 
       const response = new NextResponse(html, {
         status: 200,

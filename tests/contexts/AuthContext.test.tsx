@@ -139,6 +139,44 @@ describe('AuthProvider', () => {
     );
   });
 
+  it('refreshes from the HttpOnly cookie on mount when no refresh token is stored', async () => {
+    isTokenExpiredMock.mockImplementation((token: string) => token.startsWith('expired'));
+
+    localStorage.setItem('accessToken', 'expired-access');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-4' }));
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ accessToken: 'cookie-access' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAuthProvider();
+
+    await waitFor(() => expect(screen.getByTestId('token')).toHaveTextContent('cookie-access'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/refresh',
+      expect.objectContaining({ method: 'POST', body: '{}' })
+    );
+  });
+
+  it('clears stored auth quietly when a cookie-only refresh on mount fails', async () => {
+    isTokenExpiredMock.mockImplementation((token: string) => token.startsWith('expired'));
+
+    localStorage.setItem('accessToken', 'expired-access');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-5' }));
+
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAuthProvider();
+
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+    expect(localStorage.getItem('accessToken')).toBeNull();
+    expect(localStorage.getItem('user')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/logout', expect.anything());
+  });
+
   it('clears stored auth data when both tokens are expired', async () => {
     isTokenExpiredMock.mockImplementation((token: string) => token.startsWith('expired'));
 
@@ -235,7 +273,7 @@ describe('AuthProvider', () => {
     expect(localStorage.getItem('accessToken')).toBeNull();
     expect(localStorage.getItem('refreshToken')).toBeNull();
     expect(localStorage.getItem('user')).toBeNull();
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', keepalive: true });
     expect(locationStub.href).toContain('/login');
   });
 

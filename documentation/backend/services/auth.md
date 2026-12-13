@@ -52,8 +52,8 @@ Handles authentication and authorization: Multiple auth providers (Plex OAuth, O
 **GET /api/auth/plex/callback?pinId=...** - Exchange PIN, check for profiles, return JWT or redirect to profile selection
 **GET /api/auth/plex/home-users** - Get list of Plex Home profiles (requires X-Plex-Token header)
 **POST /api/auth/plex/switch-profile** - Switch to selected profile and complete authentication
-**POST /api/auth/refresh** - Get new access token (refresh token in header)
-**POST /api/auth/logout** - Clear client-side token
+**POST /api/auth/refresh** - Get new access token (`{refreshToken}` in body; falls back to the HttpOnly `refreshToken` cookie when the body has none)
+**POST /api/auth/logout** - Client clears stored tokens; route expires `accessToken`, `refreshToken` (HttpOnly) and `userData` cookies (no server-side revocation)
 **GET /api/auth/me** - Get current user (JWT in header), includes `authProvider` field ('plex' | 'oidc' | 'local')
 
 ## JWT Structure
@@ -411,6 +411,9 @@ oidc.admin_claim_value       = 'readmeabook-admin'
 - **OIDC PKCE**: All OIDC flows use PKCE (Proof Key for Code Exchange) for enhanced security
 
 ## Fixed Issues
+- **Callback redirect pages:** Plex and OIDC callbacks build their script redirect with `buildScriptRedirectPage` (`src/lib/utils/redirect-html.ts`): the URL is a JSON string literal with `<`, `>`, `&`, U+2028/9 escaped, so an apostrophe in a username/email no longer breaks sign-in. Plex callback rejects a non-numeric `pinId` (400) and redirects same-origin (`/login?auth=success`, `/auth/select-profile?pinId=`) instead of building the URL from `Host`/`X-Forwarded-Proto`.
+- **Mobile cookie sign-in kept no refresh token:** the login page read the HttpOnly `refreshToken` cookie from script (always empty). `AuthContext` now sends a refresh with an empty body when none is stored and `/api/auth/refresh` reads the cookie; a failed cookie-only refresh at mount clears storage without a redirect.
+- **OIDC state TTL:** `handleCallback` refuses a flow state older than 10 min (cleanup only ran on login start); pending states capped at 1000 (oldest evicted).
 
 - **OIDC accounts:** OIDC sign-in is kept to OIDC accounts.
 - **Plex profile identity:** profile sign-in takes the profile's identity from Plex and requires a profile from the account's Home list.

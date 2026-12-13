@@ -189,10 +189,8 @@ function LoginContent() {
 
           // Store in localStorage for AuthContext
           localStorage.setItem('accessToken', accessToken);
-          const refreshToken = getCookie('refreshToken');
-          if (refreshToken) {
-            localStorage.setItem('refreshToken', refreshToken);
-          }
+          // The refresh token stays in its HttpOnly cookie (page script can't read it);
+          // AuthContext's refresh falls back to that cookie when none is stored
           localStorage.setItem('user', JSON.stringify(userData));
           console.log('[Mobile Auth] Stored tokens in localStorage from cookies');
 

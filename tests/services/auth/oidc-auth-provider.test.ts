@@ -222,6 +222,31 @@ describe('OIDCAuthProvider', () => {
     expect(result.error).toMatch(/do not have access/i);
   });
 
+  it('rejects a callback whose login state is older than the 10 minute TTL', async () => {
+    setConfig({
+      'oidc.issuer_url': 'https://issuer',
+      'oidc.client_id': 'client',
+      'oidc.client_secret': 'secret',
+    });
+    clientMock.authorizationUrl.mockReturnValue('https://issuer/auth');
+
+    const { OIDCAuthProvider } = await import('@/lib/services/auth/OIDCAuthProvider');
+    const provider = new OIDCAuthProvider();
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      await provider.initiateLogin();
+      nowSpy.mockReturnValue(start + 11 * 60 * 1000);
+      const result = await provider.handleCallback({ code: 'code', state: 'state-1' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/expired state/i);
+      expect(clientMock.callback).not.toHaveBeenCalled();
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
   it('allows access for allowed list emails and returns tokens', async () => {
     setConfig({
       'oidc.issuer_url': 'https://issuer',

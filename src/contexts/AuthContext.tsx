@@ -82,6 +82,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Drop stored auth without redirecting (mount-time restore that had nothing to refresh)
+  const clearStoredSession = () => {
+    if (unmountedRef.current) return;
+    setUser(null);
+    setAccessToken(null);
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('user');
+  };
+
   // Load user from localStorage on mount
   useEffect(() => {
     const storedToken = localStorage.getItem('accessToken');
@@ -92,9 +102,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isTokenExpired(storedToken)) {
         // Token expired - try to refresh
         const storedRefreshToken = localStorage.getItem('refreshToken');
-        if (storedRefreshToken && !isTokenExpired(storedRefreshToken)) {
+        // No stored refresh token: a mobile cookie sign-in keeps it only in the HttpOnly
+        // cookie, which the refresh route reads; if that fails too, clear quietly
+        const cookieOnly = !storedRefreshToken;
+        if (cookieOnly || !isTokenExpired(storedRefreshToken)) {
           // Refresh token is still valid, attempt refresh
-          refreshTokenInternal(storedRefreshToken).then(() => {
+          refreshTokenInternal(storedRefreshToken ?? undefined, cookieOnly ? clearStoredSession : undefined).then(() => {
             // Fetch fresh user data from server to pick up role changes,
             // avatar updates, etc. - mirrors the non-expired path below.
             const currentToken = localStorage.getItem('accessToken');
@@ -155,19 +168,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Internal refresh function (used by mount effect and public refresh)
-  const refreshTokenInternal = async (storedRefreshToken?: string) => {
+  // With no stored refresh token the request is still sent: the route falls back to the
+  // HttpOnly refreshToken cookie a mobile cookie sign-in leaves (page script can't read it)
+  const refreshTokenInternal = async (storedRefreshToken?: string, onFailure: () => void = logoutIfMounted) => {
     const refreshTokenToUse = storedRefreshToken || localStorage.getItem('refreshToken');
-
-    if (!refreshTokenToUse) {
-      logoutIfMounted();
-      return;
-    }
 
     try {
       const response = await fetch('/api/auth/refresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: refreshTokenToUse }),
+        body: JSON.stringify(refreshTokenToUse ? { refreshToken: refreshTokenToUse } : {}),
       });
 
       if (response.ok) {
@@ -188,11 +198,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Schedule next refresh
         scheduleTokenRefresh(data.accessToken);
       } else {
-        logoutIfMounted();
+        onFailure();
       }
     } catch (error) {
       console.error('Token refresh error:', error);
-      logoutIfMounted();
+      onFailure();
     }
   };
 
@@ -282,8 +292,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('refreshToken');
     localStorage.removeItem('user');
 
-    // Call logout endpoint
-    fetch('/api/auth/logout', { method: 'POST' });
+    // Call logout endpoint (clears the auth cookies); keepalive lets it finish during the redirect
+    fetch('/api/auth/logout', { method: 'POST', keepalive: true });
 
     // Redirect to login page
     window.location.href = '/login';

@@ -280,7 +280,6 @@ export class QBittorrentService implements IDownloadClient {
           statusText: error.response?.statusText,
           responseData: error.response?.data,
           requestUrl: error.config?.url,
-          requestHeaders: error.config?.headers,
         });
       } else {
         logger.error('Login failed', { error: error instanceof Error ? error.message : String(error) });
@@ -992,7 +991,8 @@ export class QBittorrentService implements IDownloadClient {
       };
 
       logger.debug('[QBittorrent] Sending login request', {
-        body: requestBody.toString(),
+        username,
+        hasPassword: !!password,
         headers: requestHeaders,
       });
 
@@ -1059,7 +1059,6 @@ export class QBittorrentService implements IDownloadClient {
           statusText: error.response?.statusText,
           responseData: error.response?.data,
           requestUrl: error.config?.url,
-          requestHeaders: error.config?.headers,
           responseHeaders: error.response?.headers,
         });
       } else {

@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthProvider } from '@/lib/services/auth';
 import { getBaseUrl } from '@/lib/utils/url';
 import { RMABLogger } from '@/lib/utils/logger';
+import { buildScriptRedirectPage } from '@/lib/utils/redirect-html';
 
 const logger = RMABLogger.create('API.Auth.OIDC.Callback');
 
@@ -82,24 +83,13 @@ export async function GET(request: NextRequest) {
 
     // Return HTML page with cookies set and JavaScript redirect with hash
     // This ensures tokens are accessible to frontend via both cookies and URL hash
-    const html = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Login Successful</title>
-        </head>
-        <body>
-          <p>Login successful. Redirecting...</p>
-          <script>
-            // Use JavaScript redirect with hash parameter for compatibility
-            // Hash params aren't sent to server, so tokens stay client-side
-            setTimeout(() => {
-              window.location.href = '${redirectUrl}';
-            }, 100);
-          </script>
-        </body>
-      </html>
-    `;
+    // (hash params aren't sent to the server, so tokens stay client-side)
+    const html = buildScriptRedirectPage({
+      title: 'Login Successful',
+      message: 'Login successful. Redirecting...',
+      url: redirectUrl,
+      delayMs: 100,
+    });
 
     const response = new NextResponse(html, {
       status: 200,
